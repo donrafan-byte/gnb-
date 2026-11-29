@@ -39,6 +39,7 @@ import {
   Shield,
   Skull,
   Star,
+  Sun,
   Trash2,
   Truck,
   X,
@@ -1478,7 +1479,20 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                             : ''
                       }`}
                     >
-                      <Shield className={isHq ? 'w-3.5 h-3.5 shrink-0' : 'w-2.5 h-2.5 shrink-0'} />
+                      {unit.nivel === 'comando_zona' ? (
+                        <Sun className="w-3.5 h-3.5 shrink-0 text-amber-300 fill-amber-300/35" />
+                      ) : unit.nivel === 'destacamento' ? (
+                        unit.destacamento === 'UESV-23' ? (
+                          <Star className="w-3 h-3 shrink-0 fill-current text-slate-950" aria-hidden="true" />
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
+                            <Star className="w-3 h-3 fill-current text-amber-300" />
+                            <Star className="w-3 h-3 fill-current text-amber-300" />
+                          </span>
+                        )
+                      ) : (
+                        <Shield className="w-2.5 h-2.5 shrink-0" />
+                      )}
                       <span className="font-mono-tabular font-bold tracking-tight whitespace-nowrap">
                         {unit.nivel === 'comando_zona'
                           ? 'HQ CZGNB-23'
@@ -1897,7 +1911,21 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                     return (
                       <>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] font-bold">
+                          <span
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${meta.badgeClass}`}
+                          >
+                            {u.nivel === 'comando_zona' && (
+                              <Sun className="w-3 h-3 shrink-0 text-amber-300 fill-amber-300/35" />
+                            )}
+                            {u.nivel === 'destacamento' &&
+                              (u.destacamento === 'UESV-23' ? (
+                                <Star className="w-2.5 h-2.5 shrink-0 fill-current text-slate-950" />
+                              ) : (
+                                <span className="inline-flex items-center gap-0.5 shrink-0">
+                                  <Star className="w-2.5 h-2.5 fill-current text-amber-300" />
+                                  <Star className="w-2.5 h-2.5 fill-current text-amber-300" />
+                                </span>
+                              ))}
                             {meta.shortLabel} · {u.codigo}
                           </span>
                           <span className="text-[11px] font-semibold text-slate-700">
@@ -2804,24 +2832,37 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               <div className="pt-1 border-t border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-300">
                 <span className="text-slate-400 font-semibold">Unidades CZ-23:</span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm inline-block bg-[#7A142B] border border-amber-300" />
-                  HQ CZGNB-23
+                  <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-sm bg-[#7A142B] border border-amber-300">
+                    <Sun className="w-2.5 h-2.5 text-amber-300" />
+                  </span>
+                  HQ CZGNB-23 (Sol)
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm inline-block bg-emerald-700 border border-emerald-300" />
+                  <span className="inline-flex items-center gap-px px-1 h-3.5 rounded-sm bg-emerald-800 border border-emerald-300 text-amber-300">
+                    <Star className="w-2 h-2 fill-current" />
+                    <Star className="w-2 h-2 fill-current" />
+                  </span>
                   D-231
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm inline-block bg-sky-700 border border-sky-300" />
+                  <span className="inline-flex items-center gap-px px-1 h-3.5 rounded-sm bg-sky-800 border border-sky-300 text-amber-300">
+                    <Star className="w-2 h-2 fill-current" />
+                    <Star className="w-2 h-2 fill-current" />
+                  </span>
                   DCR 23-1
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm inline-block bg-amber-600 border border-amber-200" />
+                  <span className="inline-flex items-center gap-px px-1 h-3.5 rounded-sm bg-amber-700 border border-amber-200 text-amber-200">
+                    <Star className="w-2 h-2 fill-current" />
+                    <Star className="w-2 h-2 fill-current" />
+                  </span>
                   DESUR-23
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm inline-block bg-cyan-600 border border-cyan-200" />
-                  UESV-23
+                  <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-sm bg-yellow-400 border border-yellow-100 text-slate-950">
+                    <Star className="w-2.5 h-2.5 fill-current" />
+                  </span>
+                  UESV-23 (Seg. Vial)
                 </span>
               </div>
             )}

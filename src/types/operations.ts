@@ -146,11 +146,11 @@ export const DESTACAMENTO_META: Record<DestacamentoId, DestacamentoMeta> = {
     prefijoComision: 'UESV23',
     lat: 9.4068,
     lng: -70.4995,
-    badgeClass: 'bg-cyan-950/90 text-cyan-200 border border-cyan-400/75',
-    borderClass: 'border-cyan-500/60',
-    markerClass: 'bg-cyan-800 border-cyan-300 text-white',
-    dotClass: 'bg-cyan-400',
-    accentText: 'text-cyan-300',
+    badgeClass: 'bg-yellow-400 text-slate-950 border border-yellow-200',
+    borderClass: 'border-yellow-400/75',
+    markerClass: 'bg-yellow-400 border-yellow-100 text-slate-950',
+    dotClass: 'bg-yellow-400',
+    accentText: 'text-yellow-300',
   },
 };
 

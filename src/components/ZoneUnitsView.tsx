@@ -10,6 +10,8 @@ import {
   Radio,
   Search,
   Shield,
+  Star,
+  Sun,
   Trash2,
   Users,
   Waves,
@@ -283,7 +285,7 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-rose-300">
-              <Shield className="w-4 h-4 text-rose-400" />
+              <Sun className="w-4 h-4 text-amber-300 fill-amber-300/30" />
               Guardia Nacional Bolivariana · REDI Los Andes · ZODI Nro. 23 Trujillo
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-white uppercase">
@@ -293,7 +295,7 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
               Estructura orgánica integrada de las 4 unidades nivel Destacamento (<strong className="text-emerald-300">D-231</strong>,{' '}
               <strong className="text-sky-300">DCR 23-1</strong>,{' '}
               <strong className="text-amber-300">DESUR-23</strong> y{' '}
-              <strong className="text-cyan-300">UESV-23</strong>), sus Compañías y Puestos / PACs georreferenciados
+              <strong className="text-yellow-300">UESV-23</strong>), sus Compañías y Puestos / PACs georreferenciados
               y sincronizados en tiempo real para todos los efectivos autorizados.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-300">
@@ -369,8 +371,8 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mt-4 pt-4 border-t border-rose-500/25">
           <div className="bg-black/30 border border-slate-700/70 rounded p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-slate-400">Destacamentos</div>
-            <div className="font-mono-tabular text-xl font-bold text-white">3</div>
-            <div className="text-[10px] text-slate-400">D-231 · DCR 23-1 · DESUR</div>
+            <div className="font-mono-tabular text-xl font-bold text-white">4</div>
+            <div className="text-[10px] text-slate-400">D-231 · DCR 23-1 · DESUR · UESV-23</div>
           </div>
           <div className="bg-black/30 border border-slate-700/70 rounded p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-slate-400">Compañías</div>
@@ -424,7 +426,17 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${meta.badgeClass}`}>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${meta.badgeClass}`}
+                  >
+                    {destId === 'UESV-23' ? (
+                      <Star className="w-2.5 h-2.5 shrink-0 fill-current text-slate-950" aria-hidden="true" />
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
+                        <Star className="w-2.5 h-2.5 fill-current text-amber-300" />
+                        <Star className="w-2.5 h-2.5 fill-current text-amber-300" />
+                      </span>
+                    )}
                     {meta.shortLabel}
                   </span>
                   {stat.alertUnits > 0 ? (
@@ -579,7 +591,19 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
               {/* Destacamento Header */}
               <div className="px-4 py-3 bg-[#151E2B] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className={`px-2 py-0.5 rounded text-xs font-bold ${group.meta.badgeClass}`}>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold ${group.meta.badgeClass}`}
+                  >
+                    {group.destId === 'CZGNB-23' ? (
+                      <Sun className="w-3.5 h-3.5 shrink-0 text-amber-300 fill-amber-300/35" />
+                    ) : group.destId === 'UESV-23' ? (
+                      <Star className="w-2.5 h-2.5 shrink-0 fill-current text-slate-950" aria-hidden="true" />
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
+                        <Star className="w-2.5 h-2.5 fill-current text-amber-300" />
+                        <Star className="w-2.5 h-2.5 fill-current text-amber-300" />
+                      </span>
+                    )}
                     {group.meta.shortLabel}
                   </span>
                   <div className="min-w-0">

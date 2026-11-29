@@ -273,50 +273,37 @@ function TrujilloBoundariesOverlay({
 
   useEffect(() => {
     if (!map || !visible) return;
-    const layers: L.Polygon[] = [];
+    const layers: L.Layer[] = [];
 
-    // Outer Estado Trujillo Perimeter (crisp luminous border + subtle transparent tint)
-    const statePolygon = L.polygon(
-      TRUJILLO_STATE_BOUNDARY.map((pt) => [pt.lat, pt.lng] as [number, number]),
-      {
-        interactive: false,
-        color: '#F8FAFC',
-        opacity: 0.92,
-        weight: 3.2,
-        fillColor: '#0EA5E9',
-        fillOpacity: 0.04,
-      }
-    ).addTo(map);
-    layers.push(statePolygon);
-
-    // 20 Trujillo Municipalities with distinct translucent colors
+    // 20 Trujillo Municipalities (exact OSM admin_level=6 topology-aligned polygons)
     TRUJILLO_MUNICIPALITY_BOUNDARIES.forEach((muni) => {
       const isSelected = muni.id === selectedMunicipalityId;
       const poly = L.polygon(
         muni.polygon.map((pt) => [pt.lat, pt.lng] as [number, number]),
         {
           interactive: clickable,
+          smoothFactor: 0.4,
           color: muni.strokeColor,
-          opacity: isSelected ? 0.98 : 0.8,
-          weight: isSelected ? 2.6 : 1.4,
+          opacity: isSelected ? 0.98 : 0.86,
+          weight: isSelected ? 2.6 : 1.5,
           fillColor: muni.fillColor,
-          fillOpacity: isSelected ? 0.34 : 0.18,
+          fillOpacity: isSelected ? 0.3 : 0.14,
         }
       ).addTo(map);
 
       if (clickable) {
         poly.on('mouseover', () => {
           poly.setStyle({
-            fillOpacity: isSelected ? 0.38 : 0.3,
-            weight: 2.3,
-            opacity: 0.96,
+            fillOpacity: isSelected ? 0.36 : 0.25,
+            weight: 2.4,
+            opacity: 0.98,
           });
         });
         poly.on('mouseout', () => {
           poly.setStyle({
-            fillOpacity: isSelected ? 0.34 : 0.18,
-            weight: isSelected ? 2.6 : 1.4,
-            opacity: isSelected ? 0.98 : 0.8,
+            fillOpacity: isSelected ? 0.3 : 0.14,
+            weight: isSelected ? 2.6 : 1.5,
+            opacity: isSelected ? 0.98 : 0.86,
           });
         });
         poly.on('click', (e: L.LeafletMouseEvent) => {
@@ -329,6 +316,28 @@ function TrujilloBoundariesOverlay({
 
       layers.push(poly);
     });
+
+    // Outer Estado Trujillo Perimeter (exact OSM R272634 border drawn on top with dark casing + luminous stroke for contrast across Satélite, Relieve and Vial)
+    const stateLatLngs = TRUJILLO_STATE_BOUNDARY.map(
+      (pt) => [pt.lat, pt.lng] as [number, number]
+    );
+    const stateCasing = L.polygon(stateLatLngs, {
+      interactive: false,
+      smoothFactor: 0.4,
+      color: '#0B1117',
+      opacity: 0.72,
+      weight: 4.8,
+      fill: false,
+    }).addTo(map);
+    const stateBorder = L.polygon(stateLatLngs, {
+      interactive: false,
+      smoothFactor: 0.4,
+      color: '#F8FAFC',
+      opacity: 0.96,
+      weight: 2.6,
+      fill: false,
+    }).addTo(map);
+    layers.push(stateCasing, stateBorder);
 
     return () => {
       layers.forEach((p) => {

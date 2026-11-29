@@ -261,7 +261,6 @@ function getShortDeviceSummary(): string {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('mapa');
   const [mobileMapPane, setMobileMapPane] = useState<MobileMapPane>('mapa');
@@ -756,13 +755,6 @@ export default function App() {
       lng: -70.6085,
     });
   }, [triggerOperationalAlert]);
-
-  // Listen for Google Maps Demo Key quota events
-  useEffect(() => {
-    const handler = () => setMapsQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handler);
-    return () => window.removeEventListener('gmp-quota-exceeded', handler);
-  }, []);
 
   // Firebase Auth Listener (with iOS WebView/ITP safety timeout so login screen never hangs)
   useEffect(() => {
@@ -3252,24 +3244,6 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh] h-[100dvh] flex flex-col bg-[#0B1117] text-[#F1F5F9] overflow-hidden">
-      {/* Mandatory Demo Key Quota Notice Banner */}
-      {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
-
       {/* Strict 3-Zone Top Bar Contract — Comando de Zona Nro. 23 GNB Trujillo */}
       <header className="h-13 md:h-14 bg-[#0E151E] border-b border-slate-800 px-3.5 md:px-5 flex items-center justify-between gap-3 md:gap-6 shrink-0 z-30">
         <button

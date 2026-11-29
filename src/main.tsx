@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
+import 'leaflet/dist/leaflet.css';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
@@ -54,39 +55,6 @@ try {
 } catch (err) {
   console.warn('Service Worker unavailable in this browser context:', err);
 }
-
-// Tier 1 Google Maps Platform Demo Key Quota Listeners (Module Root)
-let quotaEventDispatched = false;
-const notifyMapsQuotaExceeded = () => {
-  if (quotaEventDispatched) return;
-  quotaEventDispatched = true;
-  window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-};
-
-(window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
-  notifyMapsQuotaExceeded();
-};
-
-const origConsoleError = console.error;
-console.error = (...args: unknown[]) => {
-  origConsoleError.apply(console, args);
-  const msg = args
-    .map((a) => {
-      try {
-        return String(a);
-      } catch {
-        return '';
-      }
-    })
-    .join(' ');
-  if (
-    msg.includes('OverQuotaMapError') ||
-    msg.includes('QuotaExceededError') ||
-    msg.includes('BillingNotEnabledMapError')
-  ) {
-    notifyMapsQuotaExceeded();
-  }
-};
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>

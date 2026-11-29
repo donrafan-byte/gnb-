@@ -7,12 +7,6 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
-  const mapsApiKey =
-    process.env.VITE_GOOGLE_MAPS_API_KEY ||
-    process.env.GOOGLE_MAPS_API_KEY ||
-    env.VITE_GOOGLE_MAPS_API_KEY ||
-    env.GOOGLE_MAPS_API_KEY ||
-    '';
   const rawAppUrl =
     process.env.VITE_APP_URL ||
     process.env.APP_URL ||
@@ -159,7 +153,6 @@ export default defineConfig(({mode}) => {
       },
     ],
     define: {
-      'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
       'import.meta.env.VITE_APP_URL': JSON.stringify(appUrl),
     },
     resolve: {

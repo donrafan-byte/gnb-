@@ -52,7 +52,7 @@ export const INITIAL_TRUJILLO_INSTITUTIONS: TrujilloInstitutionSeed[] = [
   {
     id: 'inst_trujillo_03',
     nombre: 'ADI 231 "Valera" — Milicia Bolivariana / Defensa Integral',
-    organismo: 'EJERCITO',
+    organismo: 'MILICIA',
     sector: 'Valera — Sector La Plata / Av. Bolívar',
     telefono: '+58 271-2253123',
     frecuenciaRadio: 'ADI-231 / VHF 148.950',
@@ -64,7 +64,7 @@ export const INITIAL_TRUJILLO_INSTITUTIONS: TrujilloInstitutionSeed[] = [
   {
     id: 'inst_trujillo_04',
     nombre: 'ADI 232 "Trujillo" — Milicia Bolivariana / Defensa Integral',
-    organismo: 'EJERCITO',
+    organismo: 'MILICIA',
     sector: 'Pampanito — Eje Vial Trujillo-Valera',
     telefono: '+58 272-2364232',
     frecuenciaRadio: 'ADI-232 / VHF 148.960',
@@ -76,7 +76,7 @@ export const INITIAL_TRUJILLO_INSTITUTIONS: TrujilloInstitutionSeed[] = [
   {
     id: 'inst_trujillo_05',
     nombre: 'ADI 233 "Eje Panamericano" — Defensa Integral',
-    organismo: 'EJERCITO',
+    organismo: 'MILICIA',
     sector: 'Sabana de Mendoza — Municipio Sucre',
     telefono: '+58 271-6621233',
     frecuenciaRadio: 'ADI-233 / VHF 148.980',

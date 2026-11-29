@@ -311,6 +311,7 @@ export type FriendlyAgency =
   | 'GUARDACOSTAS'
   | 'ZODI'
   | 'EJERCITO'
+  | 'MILICIA'
   | 'PROTECCION_CIVIL'
   | 'BOMBEROS'
   | 'HOSPITAL'
@@ -335,7 +336,7 @@ export const AGENCY_GROUP_ORDER: FriendlyAgencyGroup[] = [
 
 export const AGENCY_GROUP_LABELS: Record<FriendlyAgencyGroup, string> = {
   seguridad: 'Seguridad Ciudadana e Inteligencia',
-  fanb: 'FANB / ZODI / Ejército',
+  fanb: 'FANB / ZODI / Ejército / Milicia',
   emergencias: 'Protección Civil y Bomberos',
   salud: 'Hospitales y Centros de Salud',
   gobierno: 'Gobernación y Alcaldías',
@@ -353,6 +354,7 @@ export function getFriendlyAgencyGroup(agency: FriendlyAgency): FriendlyAgencyGr
   switch (agency) {
     case 'ZODI':
     case 'EJERCITO':
+    case 'MILICIA':
       return 'fanb';
     case 'PROTECCION_CIVIL':
     case 'BOMBEROS':
@@ -940,6 +942,7 @@ export const AGENCY_LABELS: Record<FriendlyAgency, string> = {
   GUARDACOSTAS: 'Estación de Guardacostas (Lacustre)',
   ZODI: 'ZODI Nro. 23 Trujillo — Defensa Integral',
   EJERCITO: 'Ejército Bolivariano / FANB',
+  MILICIA: 'MILICIA — ADI (Área de Defensa Integral)',
   PROTECCION_CIVIL: 'Protección Civil y Adm. de Desastres',
   BOMBEROS: 'Cuerpo de Bomberos del Edo. Trujillo',
   HOSPITAL: 'Hospital / Red Hospitalaria',
@@ -961,6 +964,7 @@ export const AGENCY_SHORT_LABELS: Record<FriendlyAgency, string> = {
   GUARDACOSTAS: 'Guardacostas',
   ZODI: 'ZODI-23',
   EJERCITO: 'Ejército',
+  MILICIA: 'MILICIA',
   PROTECCION_CIVIL: 'Prot. Civil',
   BOMBEROS: 'Bomberos',
   HOSPITAL: 'Hospital',
@@ -968,6 +972,19 @@ export const AGENCY_SHORT_LABELS: Record<FriendlyAgency, string> = {
   GOBERNACION: 'Gobernación',
   ALCALDIA: 'Alcaldía',
 };
+
+export function normalizeFriendlyAgency(
+  rawOrganismo: unknown,
+  nombre?: string
+): FriendlyAgency {
+  if (typeof nombre === 'string' && /\bADI\b/i.test(nombre)) {
+    return 'MILICIA';
+  }
+  if (typeof rawOrganismo === 'string' && rawOrganismo in AGENCY_SHORT_LABELS) {
+    return rawOrganismo as FriendlyAgency;
+  }
+  return 'GNB';
+}
 
 export interface AgencyColorStyle {
   colorLabel: string;
@@ -1100,6 +1117,16 @@ export const AGENCY_STYLES: Record<FriendlyAgency, AgencyColorStyle> = {
     cardBorder: 'border-lime-700/85',
     popupAccent: 'bg-lime-900 text-white',
     callButton: 'bg-lime-800 hover:bg-lime-700 text-white',
+  },
+  MILICIA: {
+    colorLabel: 'Beige',
+    markerBg: 'bg-[#E6D5B8] border-[#8C6D46] text-[#291F14]',
+    markerIcon: 'text-[#5C4323]',
+    dot: 'bg-[#E6D5B8] border border-[#8C6D46]',
+    badge: 'bg-[#E6D5B8] text-[#291F14] border border-[#A6895E]',
+    cardBorder: 'border-[#C8B08A]/85',
+    popupAccent: 'bg-[#E6D5B8] text-[#291F14] border border-[#A6895E]',
+    callButton: 'bg-[#8C6D46] hover:bg-[#755A38] text-white',
   },
   PROTECCION_CIVIL: {
     colorLabel: 'Naranja Rescate',

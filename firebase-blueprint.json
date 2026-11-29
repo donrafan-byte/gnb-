@@ -366,7 +366,7 @@
           "enum": [
             "PNB", "CICPC", "POLICIA_ESTADAL", "POLICIA_MUNICIPAL",
             "SEBIN", "DGCIM", "SIPET", "CONAS", "GNB", "GUARDACOSTAS",
-            "ZODI", "EJERCITO",
+            "ZODI", "EJERCITO", "MILICIA",
             "PROTECCION_CIVIL", "BOMBEROS",
             "HOSPITAL", "CENTRO_SALUD",
             "GOBERNACION", "ALCALDIA"

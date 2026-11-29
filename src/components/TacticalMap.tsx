@@ -648,6 +648,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     switch (agency) {
       case 'ZODI':
       case 'EJERCITO':
+      case 'MILICIA':
         return <Star className={className} />;
       case 'BOMBEROS':
         return <Flame className={className} />;
@@ -2826,6 +2827,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.EJERCITO.dot}`} />
                   Ejército
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.MILICIA.dot}`} />
+                  Milicia (ADI)
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.CICPC.dot}`} />

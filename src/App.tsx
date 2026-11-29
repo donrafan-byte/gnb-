@@ -71,6 +71,7 @@ import {
   isTrafficIncidentType,
   isViolentIncidentType,
   normalizeDestacamentoId,
+  normalizeFriendlyAgency,
   type AccessCodeRecord,
   type AuditAction,
   type AuditEntity,
@@ -1043,6 +1044,21 @@ export default function App() {
                 });
               });
               await instBatch.commit();
+            } else if (!cancelled) {
+              // Migrate already-seeded ADI records from EJERCITO to MILICIA so database matches beige MILICIA label
+              const adiIds = ['inst_trujillo_03', 'inst_trujillo_04', 'inst_trujillo_05'];
+              await Promise.all(
+                adiIds.map(async (adiId) => {
+                  const ref = doc(db, 'friendlyForces', adiId);
+                  const snap = await getDoc(ref);
+                  if (snap.exists() && snap.data()?.organismo !== 'MILICIA') {
+                    await updateDoc(ref, {
+                      organismo: 'MILICIA',
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                })
+              );
             }
           }
         }
@@ -1231,10 +1247,14 @@ export default function App() {
       collection(db, 'friendlyForces'),
       (snap) => {
         const list = snap.docs
-          .map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<FriendlyForce, 'id'>),
-          }))
+          .map((d) => {
+            const raw = d.data() as Omit<FriendlyForce, 'id'>;
+            return {
+              id: d.id,
+              ...raw,
+              organismo: normalizeFriendlyAgency(raw.organismo, raw.nombre),
+            };
+          })
           .sort(
             (a, b) =>
               toMillisSafe(b.createdAt) - toMillisSafe(a.createdAt) ||

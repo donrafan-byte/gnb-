@@ -199,6 +199,7 @@ import {
   appendGpsTrailPoint,
   useCommissionInactivity,
 } from './hooks/useCommissionInactivity';
+import { useIdleSessionTimeout } from './hooks/useIdleSessionTimeout';
 import { useOperationalMetrics } from './hooks/useOperationalMetrics';
 import {
   hashSecretCode,
@@ -263,6 +264,7 @@ function getShortDeviceSummary(): string {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [idleSignedOutNotice, setIdleSignedOutNotice] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('mapa');
   const [mobileMapPane, setMobileMapPane] = useState<MobileMapPane>('mapa');
@@ -1748,6 +1750,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    setIdleSignedOutNotice(false);
     if (user && isAccessAuthorized) {
       await writeAuditLog({
         accion: 'sesion_cierre',
@@ -1759,6 +1762,42 @@ export default function App() {
     }
     await signOut(auth);
   };
+
+  const handleIdleSignOut = useCallback(async () => {
+    if (user && isAccessAuthorized) {
+      try {
+        await writeAuditLog({
+          accion: 'sesion_cierre',
+          entidad: 'sesion',
+          entidadId: user.uid,
+          resumen: `Cierre automático por inactividad tras 30 min (${user.email || 'usuario'}).`,
+          severidad: 'normal',
+        });
+      } catch {
+        // Proceed with sign-out even if audit write fails offline
+      }
+    }
+    setIdleSignedOutNotice(true);
+    await signOut(auth);
+  }, [user, isAccessAuthorized, writeAuditLog]);
+
+  const {
+    warningVisible: idleWarningVisible,
+    secondsRemaining: idleSecondsRemaining,
+    resetActivity: handleResetIdleActivity,
+  } = useIdleSessionTimeout({
+    enabled: Boolean(user),
+    paused: myLiveGpsActive,
+    timeoutMs: 30 * 60 * 1000,
+    warningMs: 2 * 60 * 1000,
+    onTimeout: handleIdleSignOut,
+  });
+
+  useEffect(() => {
+    if (user) {
+      setIdleSignedOutNotice(false);
+    }
+  }, [user]);
 
   // Pending user: submit identification so Command Admin sees full details in live alert
   const handleSubmitAccessRequest = async (payload: AccessRequestPayload) => {
@@ -3243,7 +3282,7 @@ export default function App() {
   }
 
   if (!user) {
-    return <AuthGate />;
+    return <AuthGate idleSignedOut={idleSignedOutNotice} />;
   }
 
   if (myAccessStatus === 'loading') {
@@ -3475,6 +3514,36 @@ export default function App() {
           onExpel={handleExpelOfficer}
           onOpenAccessPanel={() => openAuditModal('control_acceso')}
         />
+      )}
+
+      {/* Automatic Idle Session Protection Warning Banner */}
+      {idleWarningVisible && (
+        <div className="bg-amber-950/90 border-b border-amber-500/60 px-4 py-2 text-xs text-amber-100 flex flex-wrap items-center justify-center gap-3 shrink-0 z-30">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            Cierre automático por inactividad en{' '}
+            <strong className="font-mono-tabular text-amber-200">
+              {String(Math.floor(idleSecondsRemaining / 60)).padStart(2, '0')}:
+              {String(idleSecondsRemaining % 60).padStart(2, '0')}
+            </strong>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleResetIdleActivity}
+              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer"
+            >
+              Continuar sesión
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold text-[11px] cursor-pointer"
+            >
+              Cerrar ahora
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Non-intrusive Operational Toast */}

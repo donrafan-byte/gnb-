@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -70,10 +70,44 @@ export const AccessGateScreen: React.FC<AccessGateScreenProps> = ({
   onRedeemSecretCode,
   onSignOut,
 }) => {
-  // Secret code redemption state
+  // Secret code redemption state + progressive brute-force cooldown
   const [secretCode, setSecretCode] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [failedCodeAttempts, setFailedCodeAttempts] = useState<number>(() => {
+    try {
+      return Number(window.sessionStorage.getItem('czgnb23_code_fails') || '0') || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [lockoutUntilMs, setLockoutUntilMs] = useState<number>(() => {
+    try {
+      return Number(window.sessionStorage.getItem('czgnb23_code_lockout_until') || '0') || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [lockoutSecondsLeft, setLockoutSecondsLeft] = useState<number>(0);
+
+  useEffect(() => {
+    if (!lockoutUntilMs || lockoutUntilMs <= Date.now()) {
+      setLockoutSecondsLeft(0);
+      return;
+    }
+    const update = () => {
+      const left = Math.ceil((lockoutUntilMs - Date.now()) / 1000);
+      if (left <= 0) {
+        setLockoutSecondsLeft(0);
+        setLockoutUntilMs(0);
+      } else {
+        setLockoutSecondsLeft(left);
+      }
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutUntilMs]);
 
   // Identification / approval request form state
   const [grado, setGrado] = useState(profile?.grado || 'Cap.');
@@ -108,6 +142,13 @@ export const AccessGateScreen: React.FC<AccessGateScreenProps> = ({
   const handleCodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCodeError(null);
+    if (lockoutUntilMs > Date.now()) {
+      const secs = Math.max(1, Math.ceil((lockoutUntilMs - Date.now()) / 1000));
+      setCodeError(
+        `Demasiados intentos fallidos. Espera ${secs} segundos antes de intentar nuevamente.`
+      );
+      return;
+    }
     const trimmed = secretCode.trim();
     if (trimmed.length < 6) {
       setCodeError('Ingresa el código secreto completo proporcionado por el Administrador.');
@@ -118,10 +159,42 @@ export const AccessGateScreen: React.FC<AccessGateScreenProps> = ({
     try {
       const result = await onRedeemSecretCode(trimmed);
       if (!result.ok) {
-        setCodeError(
-          result.message ||
-            'Código secreto inválido, revocado o sin usos disponibles. Solicita autorización al Administrador.'
-        );
+        const nextFails = failedCodeAttempts + 1;
+        setFailedCodeAttempts(nextFails);
+        try {
+          window.sessionStorage.setItem('czgnb23_code_fails', String(nextFails));
+        } catch {
+          // Ignore storage errors
+        }
+        if (nextFails >= 5) {
+          const penaltySec = nextFails >= 8 ? 300 : 60;
+          const until = Date.now() + penaltySec * 1000;
+          setLockoutUntilMs(until);
+          try {
+            window.sessionStorage.setItem('czgnb23_code_lockout_until', String(until));
+          } catch {
+            // Ignore storage errors
+          }
+          setCodeError(
+            `Se alcanzó el límite de intentos fallidos. Ingreso por código pausado temporalmente por ${
+              penaltySec >= 60 ? `${Math.round(penaltySec / 60)} min` : `${penaltySec}s`
+            }.`
+          );
+        } else {
+          setCodeError(
+            result.message ||
+              'Código secreto inválido, revocado o sin usos disponibles. Solicita autorización al Administrador.'
+          );
+        }
+      } else {
+        setFailedCodeAttempts(0);
+        setLockoutUntilMs(0);
+        try {
+          window.sessionStorage.removeItem('czgnb23_code_fails');
+          window.sessionStorage.removeItem('czgnb23_code_lockout_until');
+        } catch {
+          // Ignore storage errors
+        }
       }
     } finally {
       setRedeeming(false);
@@ -351,11 +424,20 @@ export const AccessGateScreen: React.FC<AccessGateScreenProps> = ({
 
                 <button
                   type="submit"
-                  disabled={redeeming}
+                  disabled={redeeming || lockoutSecondsLeft > 0}
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 rounded-md transition-colors cursor-pointer"
                 >
-                  <KeyRound className="w-4 h-4" />
-                  {redeeming ? 'Verificando código...' : 'Validar Código e Ingresar'}
+                  {lockoutSecondsLeft > 0 ? (
+                    <>
+                      <Clock className="w-4 h-4" />
+                      Bloqueo temporal ({lockoutSecondsLeft}s)
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="w-4 h-4" />
+                      {redeeming ? 'Verificando código...' : 'Validar Código e Ingresar'}
+                    </>
+                  )}
                 </button>
               </form>
             </div>

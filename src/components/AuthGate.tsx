@@ -38,7 +38,11 @@ function detectIosInAppBrowser(): { isIOS: boolean; isInApp: boolean; isIframe: 
   };
 }
 
-export const AuthGate: React.FC = () => {
+interface AuthGateProps {
+  idleSignedOut?: boolean;
+}
+
+export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
@@ -216,6 +220,12 @@ export const AuthGate: React.FC = () => {
                   </>
                 )}
               </button>
+            </div>
+          )}
+
+          {idleSignedOut && !error && (
+            <div className="p-3 rounded-md bg-amber-950/60 border border-amber-500/45 text-xs text-amber-100 leading-relaxed">
+              <strong className="text-amber-300">Sesión cerrada por seguridad:</strong> Tu sesión se cerró automáticamente tras 30 minutos de inactividad para proteger la consola operativa. Vuelve a iniciar sesión para continuar.
             </div>
           )}
 

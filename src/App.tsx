@@ -47,6 +47,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from './lib/firebase';
+import { canAccessGeminiAi } from './lib/aiPermissions';
 import {
   INITIAL_ZONE_UNITS,
   UESV_DESTACAMENTO_UNIT,
@@ -476,6 +477,11 @@ export default function App() {
 
   const isCommandAdmin =
     isPrimaryAdmin || (myAccessStatus === 'autorizado' && myPrivilege === 'administrador');
+  const canUseGeminiAi = canAccessGeminiAi({
+    isCommandAdmin,
+    accessStatus: myAccessStatus,
+    privilege: myPrivilege,
+  });
   const canOperateField = myPrivilege !== 'consulta';
   const canEditCatalogs = myPrivilege === 'supervisor' || myPrivilege === 'administrador';
   const canDeleteRecords = myPrivilege === 'supervisor' || myPrivilege === 'administrador';
@@ -4629,6 +4635,7 @@ export default function App() {
           currentUserEmail={user.email || ''}
           isCommandAdmin={isCommandAdmin}
           isPrimaryAdmin={isPrimaryAdmin}
+          canUseGeminiAi={canUseGeminiAi}
           myProfile={myOfficerProfile}
           initialTab={auditModalInitialTab}
           onUpdateMyProfile={handleSaveOfficerProfile}

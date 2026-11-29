@@ -1376,13 +1376,13 @@ export const OFFICER_PRIVILEGE_LABELS: Record<OfficerPrivilege, string> = {
 
 export const OFFICER_PRIVILEGE_DESCRIPTIONS: Record<OfficerPrivilege, string> = {
   consulta:
-    'Solo lectura del mapa, comisiones, cuadrantes, bandas (GEDO) y fuerzas amigas. No puede crear, editar ni eliminar datos.',
+    'Solo lectura del mapa, comisiones, cuadrantes, bandas (GEDO) y fuerzas amigas. No puede crear, editar ni eliminar datos. Funciones de IA / Gemini ocultas y bloqueadas.',
   operador:
-    'Modo usuario estándar: registra comisiones, GPS, patrullaje, novedades, SOS, verificaciones y aporta bandas (GEDO) y fuerzas amigas compartidas. No puede eliminar registros ni modificar la estructura o configuración.',
+    'Modo usuario estándar: registra comisiones, GPS, patrullaje, novedades, SOS, verificaciones y aporta bandas (GEDO) y fuerzas amigas compartidas. Sin acceso a eliminación, estructura ni funciones de IA / Gemini.',
   supervisor:
-    'Operación completa más moderación de bandas (GEDO), fuerzas amigas y registro de solicitados. Sin acceso a gestión de usuarios ni privilegios.',
+    'Operación completa más moderación de bandas (GEDO), fuerzas amigas y registro de solicitados. Sin acceso a gestión de usuarios, privilegios ni funciones de IA / Gemini.',
   administrador:
-    'Control total de comando: ve cantidad de usuarios, cambia privilegios, aprueba/expulsa accesos, gestiona códigos secretos y audita la bitácora.',
+    'Control total de comando: ve cantidad de usuarios, cambia privilegios, aprueba/expulsa accesos, gestiona códigos secretos, audita la bitácora y tiene acceso exclusivo a funciones de IA / API de Gemini.',
 };
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {

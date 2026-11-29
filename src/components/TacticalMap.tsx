@@ -1084,7 +1084,6 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 { id: 'hybrid', label: 'Satélite' },
                 { id: 'terrain', label: 'Relieve' },
                 { id: 'roadmap', label: 'Vial' },
-                { id: 'dark', label: 'Oscuro' },
               ] as const
             ).map((mt) => (
               <button

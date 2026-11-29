@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 
-export type TacticalBaseMapStyle = 'hybrid' | 'terrain' | 'roadmap' | 'dark';
+export type TacticalBaseMapStyle = 'hybrid' | 'terrain' | 'roadmap';
 
 export interface BaseMapTileConfig {
   id: TacticalBaseMapStyle;
@@ -39,14 +39,6 @@ export const BASE_MAP_TILES: Record<TacticalBaseMapStyle, BaseMapTileConfig> = {
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19,
     subdomains: 'abc',
-  },
-  dark: {
-    id: 'dark',
-    label: 'Oscuro',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    maxZoom: 19,
-    subdomains: 'abcd',
   },
 };
 

@@ -53,6 +53,7 @@ interface AuditRegistryModalProps {
   currentUserEmail: string;
   isCommandAdmin: boolean;
   isPrimaryAdmin: boolean;
+  canUseGeminiAi?: boolean;
   myProfile: OfficerProfile | null;
   initialTab?: AuditModalTab;
   onUpdateMyProfile: (payload: OfficerRegistrationPayload) => Promise<void>;
@@ -1834,23 +1835,32 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
               </div>
 
               {/* Privilege Level Reference Strip */}
-              <div className="bg-[#111822] border border-slate-800 rounded-md p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
-                {(
-                  ['consulta', 'operador', 'supervisor', 'administrador'] as OfficerPrivilege[]
-                ).map((lvl) => (
-                  <div key={lvl} className="bg-[#0B1117] border border-slate-800/80 rounded p-2">
-                    <span
-                      className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border mb-1 ${getPrivilegeBadgeClass(
-                        lvl
-                      )}`}
-                    >
-                      {OFFICER_PRIVILEGE_LABELS[lvl]}
-                    </span>
-                    <p className="text-slate-400 leading-snug">
-                      {OFFICER_PRIVILEGE_DESCRIPTIONS[lvl]}
-                    </p>
-                  </div>
-                ))}
+              <div className="bg-[#111822] border border-slate-800 rounded-md p-3 space-y-2 text-[11px]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {(
+                    ['consulta', 'operador', 'supervisor', 'administrador'] as OfficerPrivilege[]
+                  ).map((lvl) => (
+                    <div key={lvl} className="bg-[#0B1117] border border-slate-800/80 rounded p-2">
+                      <span
+                        className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border mb-1 ${getPrivilegeBadgeClass(
+                          lvl
+                        )}`}
+                      >
+                        {OFFICER_PRIVILEGE_LABELS[lvl]}
+                      </span>
+                      <p className="text-slate-400 leading-snug">
+                        {OFFICER_PRIVILEGE_DESCRIPTIONS[lvl]}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#0B1117] border border-slate-800/80 text-[11px] text-slate-300">
+                  <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>
+                    <strong className="text-slate-200">Política de IA / API de Gemini:</strong>{' '}
+                    oculta y bloqueada por defecto para operadores estándar, supervisores y solo consulta; reservada exclusivamente al rol de Administrador.
+                  </span>
+                </div>
               </div>
 
               {filteredDirectoryOfficers.length === 0 ? (

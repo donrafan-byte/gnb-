@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Crosshair, MapPin, Shield, Trash2, X } from 'lucide-react';
 import {
-  DESTACAMENTO_META,
   PHONE_REGEX,
   TRUJILLO_BOUNDS,
   TRUJILLO_MUNICIPALITIES,
   ZONE_UNIT_LEVEL_LABELS,
   ZONE_UNIT_STATUS_LABELS,
+  getDestacamentoMeta,
   type DestacamentoId,
   type GangOperationMode,
   type ZoneUnit,
@@ -108,7 +108,7 @@ export const ZoneUnitFormModal: React.FC<ZoneUnitFormModalProps> = ({
       setLng(String(existingUnit.lng));
       setNotas(existingUnit.notas);
     } else {
-      const meta = DESTACAMENTO_META[defaultDestacamento];
+      const meta = getDestacamentoMeta(defaultDestacamento);
       const comps = getCompaniasForDestacamento(allUnits, defaultDestacamento);
       const levelPrefix =
         defaultNivel === 'compania'
@@ -137,7 +137,9 @@ export const ZoneUnitFormModal: React.FC<ZoneUnitFormModalProps> = ({
           ? 'UHF 456.230 MHz'
           : defaultDestacamento === 'DCR-23-1'
             ? 'VHF 154.825 MHz'
-            : 'VHF 154.650 MHz'
+            : defaultDestacamento === 'UESV-23'
+              ? 'VHF 154.775 MHz'
+              : 'VHF 154.650 MHz'
       );
       setEfectivosGuardia(defaultNivel === 'compania' ? '28' : '10');
       setEstadoOperativo('operativo');
@@ -294,6 +296,7 @@ export const ZoneUnitFormModal: React.FC<ZoneUnitFormModalProps> = ({
                 <option value="D-231">D-231 (Destacamento 231)</option>
                 <option value="DCR-23-1">DCR 23-1 (Comandos Rurales)</option>
                 <option value="DESUR-23">DESUR-23 (Seguridad Urbana)</option>
+                <option value="UESV-23">UESV-23 (Unidad Especial de Seguridad Vial)</option>
                 <option value="CZGNB-23">CZGNB-23 (Comando de Zona)</option>
               </select>
             </div>

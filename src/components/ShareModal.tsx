@@ -3,19 +3,30 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  Download,
   Edit3,
+  FileText,
+  ImageDown,
   Info,
   Link2,
+  Loader2,
+  MapPin,
   MessageCircle,
+  Printer,
   RotateCcw,
+  Send,
   Share2,
+  Shield,
+  Users,
   X,
 } from 'lucide-react';
+import type { Commission } from '../types/operations';
 import {
-  COMMISSION_STATUS_LABELS,
-  type Commission,
-} from '../types/operations';
-import { formatCoords } from '../lib/geo';
+  downloadCommissionImageReport,
+  downloadCommissionTextReport,
+  formatCommissionReportText,
+} from '../lib/commissionReport';
+import { printCommissionActaOfficial } from '../lib/officialPrint';
 
 const CUSTOM_SHARE_URL_STORAGE_KEY = 'dcr231_public_share_url';
 
@@ -108,40 +119,14 @@ export function formatCommissionShareText(
   commission: Commission,
   overrideUrl?: string
 ): string {
-  const isSos = commission.alertaApoyo || commission.estado === 'apoyo_requerido';
-  const modeLabel = commission.modalidad === 'lacustre' ? 'Vía Lacustre' : 'Vía Terrestre';
-  const mapsLink = `https://maps.google.com/?q=${commission.lat.toFixed(6)},${commission.lng.toFixed(6)}`;
-  const weaponsList = commission.armamento
-    .map((w) => `- ${w.tipo} (Serial: ${w.serial})`)
-    .join('\n');
-
-  const unitHierarchy = [commission.destacamento, commission.compania, commission.puesto]
-    .filter(Boolean)
-    .join(' · ');
-
-  const lines = [
-    isSos
-      ? `ALERTA DE APOYO (SOS) — CZGNB-23 TRUJILLO`
-      : `PARTE OPERATIVO — CZGNB-23 TRUJILLO`,
-    `Comisión: ${commission.codigo} · ${commission.nombre}`,
-    ...(unitHierarchy ? [`Unidad Orgánica: ${unitHierarchy}`] : []),
-    `Modalidad: ${modeLabel} | Estado: ${COMMISSION_STATUS_LABELS[commission.estado]}`,
-    `Jefe: ${commission.jefeGrado} ${commission.jefeNombre} (${commission.jefeTelefono})`,
-    `Efectivos: ${commission.efectivos.length} militares`,
-    `Unidad: ${commission.vehiculoTipo} (${commission.vehiculoPlaca})`,
-    `Sector: ${commission.sector}`,
-    `Coordenadas: ${formatCoords(commission.lat, commission.lng)}`,
-    `Ubicación Mapa: ${mapsLink}`,
-  ];
-
-  if (isSos && commission.motivoAlerta) {
-    lines.push(`Motivo SOS: ${commission.motivoAlerta}`);
-  }
-
-  lines.push(`Armamento:\n${weaponsList}`);
-  lines.push(`Consola CZGNB-23 Trujillo: ${overrideUrl || getShareableAppUrl()}`);
-
-  return lines.join('\n');
+  return formatCommissionReportText(
+    commission,
+    overrideUrl || getShareableAppUrl(),
+    {
+      style: 'messaging',
+      includeConsoleUrl: true,
+    }
+  );
 }
 
 async function copyTextReliably(text: string): Promise<boolean> {
@@ -175,6 +160,7 @@ interface ShareModalProps {
   subtitle?: string;
   shareText: string;
   shareUrl?: string;
+  commission?: Commission;
   canEditShareLink?: boolean;
   onClose: () => void;
 }
@@ -184,6 +170,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   subtitle,
   shareText,
   shareUrl,
+  commission,
   canEditShareLink = false,
   onClose,
 }) => {
@@ -197,19 +184,43 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [nativeStatus, setNativeStatus] = useState<string | null>(null);
+  const [downloadingPng, setDownloadingPng] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const effectiveShareText = useMemo(() => {
+    if (commission) {
+      return formatCommissionReportText(commission, activeUrl, {
+        style: 'messaging',
+        includeConsoleUrl: true,
+      });
+    }
     if (activeUrl === initialUrl) return shareText;
     if (initialUrl && shareText.includes(initialUrl)) {
       return shareText.split(initialUrl).join(activeUrl);
     }
     return `${shareText}\n${activeUrl}`;
-  }, [activeUrl, initialUrl, shareText]);
+  }, [activeUrl, commission, initialUrl, shareText]);
+
+  const telegramShareText = useMemo(() => {
+    if (commission) {
+      return formatCommissionReportText(commission, activeUrl, {
+        style: 'messaging',
+        includeConsoleUrl: false,
+      });
+    }
+    return activeUrl
+      ? effectiveShareText.replace(activeUrl, '').trim()
+      : effectiveShareText;
+  }, [activeUrl, commission, effectiveShareText]);
 
   const previewWarning = isPreviewHostUrl(activeUrl);
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(effectiveShareText)}`;
+  const telegramHref = activeUrl
+    ? `https://t.me/share/url?url=${encodeURIComponent(activeUrl)}&text=${encodeURIComponent(telegramShareText)}`
+    : `https://t.me/share/url?text=${encodeURIComponent(effectiveShareText)}`;
 
   const handleSaveCustomUrl = () => {
     const normalized = normalizeUrl(draftUrl);
@@ -248,7 +259,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       setNativeStatus('Compartido correctamente.');
     } catch (err) {
       if (err instanceof Error && err.name !== 'AbortError') {
-        setNativeStatus('Usa WhatsApp o Copiar enlace si el navegador bloqueó el panel nativo.');
+        setNativeStatus('Usa WhatsApp, Telegram o Copiar texto si el navegador bloqueó el panel nativo.');
       }
     }
   };
@@ -265,13 +276,40 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
+  const handleDownloadTxt = () => {
+    if (!commission) return;
+    setDownloadError(null);
+    try {
+      const filename = downloadCommissionTextReport(commission, activeUrl);
+      setDownloadStatus(`Reporte de texto descargado: ${filename}`);
+    } catch {
+      setDownloadError('No se pudo generar el archivo de texto. Intenta copiar el reporte.');
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (!commission || downloadingPng) return;
+    setDownloadingPng(true);
+    setDownloadError(null);
+    try {
+      const filename = await downloadCommissionImageReport(commission, activeUrl);
+      setDownloadStatus(`Tarjeta visual descargada: ${filename}`);
+    } catch {
+      setDownloadError('No se pudo generar la imagen PNG. Puedes descargar el formato .TXT.');
+    } finally {
+      setDownloadingPng(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[92vh] bg-[#111822] border border-slate-700 rounded-lg overflow-hidden shadow-2xl flex flex-col"
+        className={`w-full ${
+          commission ? 'max-w-lg' : 'max-w-md'
+        } max-h-[92vh] bg-[#111822] border border-slate-700 rounded-lg overflow-hidden shadow-2xl flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
@@ -297,6 +335,38 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         </div>
 
         <div className="p-5 space-y-3.5 overflow-y-auto">
+          {commission && (
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-[#0B1117] border border-slate-800 rounded-md px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                  <MapPin className="w-3 h-3 shrink-0" />
+                  Ubicación
+                </div>
+                <p className="text-[11px] text-slate-200 font-medium truncate mt-0.5" title={commission.sector}>
+                  {commission.sector || 'Sin sector'}
+                </p>
+              </div>
+              <div className="bg-[#0B1117] border border-slate-800 rounded-md px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                  <Users className="w-3 h-3 shrink-0" />
+                  Personal
+                </div>
+                <p className="text-[11px] text-slate-200 font-mono-tabular font-semibold mt-0.5">
+                  {commission.efectivos.length} efectivos
+                </p>
+              </div>
+              <div className="bg-[#0B1117] border border-slate-800 rounded-md px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                  <Shield className="w-3 h-3 shrink-0" />
+                  Armamento
+                </div>
+                <p className="text-[11px] text-slate-200 font-mono-tabular font-semibold mt-0.5">
+                  {commission.armamento.length} piezas
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Active shareable link bar with admin-only edit option */}
           <div className="bg-[#0B1117] border border-slate-800 rounded-md p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -361,7 +431,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             )}
           </div>
 
-          {canEditShareLink && (
+          {canEditShareLink && !commission && (
             <div className="bg-emerald-950/40 border border-emerald-500/35 rounded-md p-2.5 flex items-start gap-2 text-[11px] text-emerald-100 leading-relaxed">
               <Info className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>
@@ -379,50 +449,152 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             </div>
           )}
 
-          <div className="bg-[#0B1117] border border-slate-800 rounded-md p-3 max-h-36 overflow-y-auto">
-            <pre className="text-[11px] text-slate-300 font-mono-tabular whitespace-pre-wrap break-words leading-relaxed">
-              {effectiveShareText}
-            </pre>
+          {/* Report Preview */}
+          <div className="space-y-1">
+            {commission && (
+              <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <span className="font-semibold uppercase tracking-wider">
+                  Vista previa del reporte resumido
+                </span>
+                <span className="font-mono-tabular text-[10px] text-slate-500">
+                  WhatsApp · Telegram
+                </span>
+              </div>
+            )}
+            <div
+              className={`bg-[#0B1117] border border-slate-800 rounded-md p-3 ${
+                commission ? 'max-h-52' : 'max-h-36'
+              } overflow-y-auto`}
+            >
+              <pre className="text-[11px] text-slate-300 font-mono-tabular whitespace-pre-wrap break-words leading-relaxed">
+                {effectiveShareText}
+              </pre>
+            </div>
           </div>
 
-          <div className="bg-sky-950/40 border border-sky-500/30 rounded-md p-2.5 flex items-start gap-2 text-[11px] text-sky-200 leading-relaxed">
-            <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-            <span>
-              <strong>Recomendación móvil:</strong> indica a la otra persona que abra el enlace en <strong>Chrome (Android)</strong> o <strong>Safari (iPhone)</strong>, fuera del navegador interno de WhatsApp, para iniciar sesión con Google sin bloqueos.
-            </span>
-          </div>
+          {/* Direct Download Block for Commission Reports */}
+          {commission && (
+            <div className="bg-[#0B1117] border border-slate-800 rounded-md p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  Descargar Reporte para Adjuntar
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  PNG, TXT o PDF Oficial
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingPng}
+                  onClick={() => void handleDownloadPng()}
+                  className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white rounded-md transition-colors cursor-pointer"
+                >
+                  {downloadingPng ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Generando PNG...
+                    </>
+                  ) : (
+                    <>
+                      <ImageDown className="w-4 h-4" />
+                      Imagen (PNG)
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadTxt}
+                  className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#192332] hover:bg-[#243247] border border-slate-700 text-slate-100 rounded-md transition-colors cursor-pointer"
+                >
+                  <FileText className="w-4 h-4 text-sky-400" />
+                  Texto (.TXT)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDownloadError(null);
+                    const ok = printCommissionActaOfficial(commission);
+                    if (ok) {
+                      setDownloadStatus(
+                        `Acta Oficial CZGNB-23 preparada para imprimir / guardar PDF (${commission.codigo}).`
+                      );
+                    } else {
+                      setDownloadError('No se pudo abrir la vista de impresión oficial.');
+                    }
+                  }}
+                  className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-amber-700/90 hover:bg-amber-600 text-white rounded-md transition-colors cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  Acta PDF Oficial
+                </button>
+              </div>
+              {downloadStatus && (
+                <p className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span className="break-all">{downloadStatus}</span>
+                </p>
+              )}
+              {downloadError && (
+                <p className="text-[11px] text-red-400">{downloadError}</p>
+              )}
+            </div>
+          )}
+
+          {!commission && (
+            <div className="bg-sky-950/40 border border-sky-500/30 rounded-md p-2.5 flex items-start gap-2 text-[11px] text-sky-200 leading-relaxed">
+              <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <span>
+                <strong>Recomendación móvil:</strong> indica a la otra persona que abra el enlace en <strong>Chrome (Android)</strong> o <strong>Safari (iPhone)</strong>, fuera del navegador interno de WhatsApp o Telegram, para iniciar sesión con Google sin bloqueos.
+              </span>
+            </div>
+          )}
 
           {nativeStatus && (
             <p className="text-xs text-emerald-300">{nativeStatus}</p>
           )}
 
+          {/* Messaging & Copy Actions */}
           <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#1B4332] hover:bg-[#235640] border border-emerald-500/40 text-emerald-100 rounded-md transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 text-emerald-300 shrink-0" />
+                Enviar por WhatsApp
+              </a>
+
+              <a
+                href={telegramHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#14364F] hover:bg-[#1B496B] border border-sky-500/40 text-sky-100 rounded-md transition-colors"
+              >
+                <Send className="w-4 h-4 text-sky-300 shrink-0" />
+                Enviar por Telegram
+              </a>
+            </div>
+
             {canNativeShare && (
               <button
                 type="button"
                 onClick={() => void handleNativeShare()}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-md transition-colors cursor-pointer"
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-md transition-colors cursor-pointer"
               >
                 <Share2 className="w-4 h-4" />
                 Compartir desde el dispositivo
               </button>
             )}
 
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#1B4332] hover:bg-[#235640] border border-emerald-500/40 text-emerald-100 rounded-md transition-colors"
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-300" />
-              Enviar por WhatsApp
-            </a>
-
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => void handleCopyText()}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#192332] hover:bg-[#243247] text-slate-100 rounded-md transition-colors cursor-pointer"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#192332] hover:bg-[#243247] text-slate-100 rounded-md transition-colors cursor-pointer"
               >
                 {copiedText ? (
                   <>
@@ -432,7 +604,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    Copiar texto
+                    Copiar reporte
                   </>
                 )}
               </button>
@@ -440,7 +612,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopyLink()}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#192332] hover:bg-[#243247] text-slate-100 rounded-md transition-colors cursor-pointer"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#192332] hover:bg-[#243247] text-slate-100 rounded-md transition-colors cursor-pointer"
               >
                 {copiedLink ? (
                   <>

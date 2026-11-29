@@ -26,3 +26,7 @@
 13. **Read-Only (`consulta`) Write Attempt**: An authorized user with `privilegio == 'consulta'` attempting to create/update `commissions`, `incidents`, `patrolPoints`, `liveLocations`, `gangZones`, `friendlyForces`, `zoneUnits`, or `verificationLogs`.
 14. **Standard User (`operador`) Cross-Owner Tampering / Delete Attempt**: An authorized user with `privilegio == 'operador'` attempting to edit/delete a `gangZone`, `friendlyForce`, or `zoneUnit` owned by the Admin or another user, attempting to create/update/delete `wantedRecords`, or attempting to delete any operational document.
 15. **Primary Admin Protection**: Any delegated admin attempting to demote or expel `donrafan@gmail.com` or grant `'administrador'` privilege without being `isBootstrappedAdmin()`.
+16. **Audit Log Action Forging**: A `consulta` or `operador` user attempting to create an `auditLogs` document with an admin-only action (`acceso_aprobado`, `acceso_expulsado`, `cambio_privilegio`, `codigo_secreto_creado`) or `eliminar`.
+17. **Command HQ Deletion / Downgrade**: Any user attempting to delete a `zoneUnits` document with `nivel == 'comando_zona'` or downgrade its `nivel` on update.
+18. **Secret Code Redemption Tampering**: Attempting to redeem an `accessCodes` entry without atomically matching `lastUsedByUid == request.auth.uid` or while holding an elevated privilege.
+

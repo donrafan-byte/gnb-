@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Anchor, Plus, Trash2, Truck, X } from 'lucide-react';
+import { AlertTriangle, Anchor, Plus, ShieldAlert, Trash2, Truck, X } from 'lucide-react';
 import {
-  DESTACAMENTO_META,
   PHONE_REGEX,
   TRUJILLO_SECTORS,
   VEHICLE_PRESETS,
   WEAPON_PRESETS,
+  getDestacamentoMeta,
   type Commission,
   type CommissionStatus,
   type DestacamentoId,
@@ -27,14 +27,26 @@ import {
 
 export type CommissionFormPayload = Omit<
   Commission,
-  'id' | 'ownerId' | 'createdAt' | 'updatedAt'
+  | 'id'
+  | 'ownerId'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'resultadoCategoria'
+  | 'resultadoResumen'
+  | 'detenidosCount'
+  | 'incautacionesResumen'
+  | 'finalizadaPor'
+  | 'finalizadaPorUid'
+  | 'finalizadaAt'
 >;
 
 interface CommissionFormModalProps {
   initial?: Commission | null;
   prefillUnit?: ZoneUnit | null;
   zoneUnits?: ZoneUnit[];
+  existingCommissions?: Commission[];
   defaultDestacamento?: DestacamentoId;
+  defaultAuthorizer?: string;
   nextCode: string;
   onClose: () => void;
   onSave: (payload: CommissionFormPayload, existingId?: string) => Promise<void>;
@@ -44,7 +56,9 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
   initial,
   prefillUnit,
   zoneUnits = [],
+  existingCommissions = [],
   defaultDestacamento = 'D-231',
+  defaultAuthorizer = '',
   nextCode,
   onClose,
   onSave,
@@ -65,7 +79,7 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
   const [codigo, setCodigo] = useState(
     initial?.codigo ??
       (prefillUnit
-        ? `${DESTACAMENTO_META[prefillUnit.destacamento].prefijoComision}-${nextCode.split('-').pop() || '01'}`
+        ? `${getDestacamentoMeta(prefillUnit.destacamento).prefijoComision}-${nextCode.split('-').pop() || '01'}`
         : nextCode)
   );
   const [nombre, setNombre] = useState(
@@ -74,7 +88,10 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
   );
   const [modalidad, setModalidad] = useState<OperationMode>(initialModalidad);
   const [estado, setEstado] = useState<CommissionStatus>(
-    initial?.estado ?? 'activa'
+    initial?.estado && initial.estado !== 'finalizada' ? initial.estado : 'activa'
+  );
+  const [autorizadaPor, setAutorizadaPor] = useState(
+    initial?.autorizadaPor ?? defaultAuthorizer
   );
   const [jefeGrado, setJefeGrado] = useState(initial?.jefeGrado ?? 'Cap.');
   const [jefeNombre, setJefeNombre] = useState(initial?.jefeNombre ?? '');
@@ -86,7 +103,7 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
     initial?.vehiculoTipo ?? VEHICLE_PRESETS[initialModalidad][0]
   );
   const [vehiculoPlaca, setVehiculoPlaca] = useState(
-    initial?.vehiculoPlaca ?? `GNB-${DESTACAMENTO_META[initialDest].prefijoComision}-`
+    initial?.vehiculoPlaca ?? `GNB-${getDestacamentoMeta(initialDest).prefijoComision}-`
   );
   const [sector, setSector] = useState(
     initial?.sector ?? prefillUnit?.sector ?? TRUJILLO_SECTORS[0].label
@@ -116,7 +133,7 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
     setCompania(comps[0] || '');
     setPuesto('');
     if (!initial) {
-      const meta = DESTACAMENTO_META[nextDest];
+      const meta = getDestacamentoMeta(nextDest);
       const suffix = codigo.split('-').pop() || '01';
       setCodigo(`${meta.prefijoComision}-${suffix}`);
       setVehiculoPlaca(`GNB-${meta.prefijoComision}-`);
@@ -174,6 +191,71 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [allowDuplicateOverride, setAllowDuplicateOverride] = useState(false);
+
+  // Real-time Fleet & Armory Anti-Duplication Check against other active commissions
+  const parkConflicts = useMemo(() => {
+    const normalizeKey = (val: string) =>
+      val.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    const otherActive = existingCommissions.filter(
+      (c) => c.estado !== 'finalizada' && c.id !== initial?.id
+    );
+
+    const vehicleConflicts: Array<{ placa: string; codigo: string; jefe: string }> = [];
+    const weaponConflicts: Array<{ serial: string; tipo: string; codigo: string; jefe: string }> = [];
+
+    const normPlate = normalizeKey(vehiculoPlaca);
+    const isGenericPrefixOnly = /^GNB(D231|DCR231|DESUR23|CZ23)?$/.test(normPlate) || /^LACDCR231$/.test(normPlate);
+
+    if (normPlate.length >= 4 && !isGenericPrefixOnly) {
+      for (const other of otherActive) {
+        if (normalizeKey(other.vehiculoPlaca) === normPlate) {
+          vehicleConflicts.push({
+            placa: vehiculoPlaca.trim(),
+            codigo: other.codigo,
+            jefe: `${other.jefeGrado} ${other.jefeNombre}`,
+          });
+        }
+      }
+    }
+
+    const seenSerialsInForm = new Set<string>();
+    const internalDuplicateSerials: string[] = [];
+
+    for (const wp of armamento) {
+      const normSerial = normalizeKey(wp.serial);
+      if (normSerial.length < 3) continue;
+      if (seenSerialsInForm.has(normSerial)) {
+        internalDuplicateSerials.push(wp.serial.trim());
+      } else {
+        seenSerialsInForm.add(normSerial);
+      }
+      for (const other of otherActive) {
+        const hit = other.armamento.find(
+          (ow) => normalizeKey(ow.serial) === normSerial
+        );
+        if (hit) {
+          weaponConflicts.push({
+            serial: wp.serial.trim(),
+            tipo: wp.tipo.trim() || hit.tipo,
+            codigo: other.codigo,
+            jefe: `${other.jefeGrado} ${other.jefeNombre}`,
+          });
+        }
+      }
+    }
+
+    return {
+      vehicleConflicts,
+      weaponConflicts,
+      internalDuplicateSerials,
+      hasAny:
+        vehicleConflicts.length > 0 ||
+        weaponConflicts.length > 0 ||
+        internalDuplicateSerials.length > 0,
+    };
+  }, [existingCommissions, initial?.id, vehiculoPlaca, armamento]);
 
   const handleModeSwitch = (nextMode: OperationMode) => {
     setModalidad(nextMode);
@@ -313,6 +395,24 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
       return;
     }
 
+    if (parkConflicts.internalDuplicateSerials.length > 0) {
+      setError(
+        `Serial de armamento duplicado dentro de la misma comisión: ${parkConflicts.internalDuplicateSerials.join(', ')}. Corrige antes de desplegar.`
+      );
+      return;
+    }
+
+    if (
+      (parkConflicts.vehicleConflicts.length > 0 ||
+        parkConflicts.weaponConflicts.length > 0) &&
+      !allowDuplicateOverride
+    ) {
+      setError(
+        'Control de Parque: se detectó un vehículo o serial de armamento ya asignado a otra comisión activa. Corrige la asignación o marca la confirmación de autorización excepcional.'
+      );
+      return;
+    }
+
     const coords = clampTrujilloCoords(parsedLat, parsedLng);
 
     const payload: CommissionFormPayload = {
@@ -338,6 +438,7 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
       alertaApoyo: estado === 'apoyo_requerido' ? true : initial?.alertaApoyo ?? false,
       motivoAlerta: initial?.motivoAlerta ?? '',
       notas: notas.trim().slice(0, 500),
+      autorizadaPor: autorizadaPor.trim().slice(0, 120),
     };
 
     setSaving(true);
@@ -360,7 +461,7 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
               {initial ? `Editar Comisión ${initial.codigo}` : 'Desplegar Nueva Comisión'}
             </h2>
             <p className="text-xs text-slate-400">
-              Comando de Zona Nro. 23 GNB (CZGNB-23) · D-231 · DCR 23-1 · DESUR-23 · Estado Trujillo
+              Comando de Zona Nro. 23 GNB (CZGNB-23) · D-231 · DCR 23-1 · DESUR-23 · UESV-23 · Estado Trujillo
             </p>
           </div>
           <button
@@ -398,6 +499,7 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
                   <option value="D-231">D-231 — Destacamento 231 (Carvajal)</option>
                   <option value="DCR-23-1">DCR 23-1 — Comandos Rurales (La Ceiba)</option>
                   <option value="DESUR-23">DESUR-23 — Seguridad Urbana (Jalisco)</option>
+                  <option value="UESV-23">UESV-23 — Unidad Especial de Seguridad Vial (Eje Vial)</option>
                   <option value="CZGNB-23">CZGNB-23 — Estado Mayor / Zona</option>
                 </select>
               </div>
@@ -473,8 +575,20 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
                   <option value="activa">Desplegada</option>
                   <option value="en_curso">En Operación</option>
                   <option value="apoyo_requerido">Requiere Apoyo</option>
-                  <option value="finalizada">Finalizada</option>
                 </select>
+              </div>
+              <div className="sm:col-span-12">
+                <label className="block text-xs text-slate-400 mb-1">
+                  Autorizada por (Oficial / Comando que ordena la comisión)
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  placeholder="Ej. G/B Comandante CZGNB-23 / Tcnel. Cmdte. D-231"
+                  value={autorizadaPor}
+                  onChange={(e) => setAutorizadaPor(e.target.value)}
+                  className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                />
               </div>
             </div>
 
@@ -845,6 +959,49 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
               className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
             />
           </div>
+
+          {/* Real-time Fleet & Armory Anti-Duplication Alert */}
+          {parkConflicts.hasAny && (
+            <div className="rounded-md bg-red-950/55 border border-red-500/60 p-3.5 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-red-200">
+                <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+                Control Anti-Duplicidad de Parque (Vehículo / Armamento ya en calle)
+              </div>
+              <ul className="space-y-1 text-[11px] text-red-100/90 list-disc pl-5">
+                {parkConflicts.vehicleConflicts.map((vc, idx) => (
+                  <li key={`vc-${idx}`}>
+                    Vehículo / Embarcación <span className="font-mono-tabular font-bold">{vc.placa}</span> ya está asignado a la comisión activa{' '}
+                    <span className="font-mono-tabular font-bold">{vc.codigo}</span> ({vc.jefe}).
+                  </li>
+                ))}
+                {parkConflicts.weaponConflicts.map((wc, idx) => (
+                  <li key={`wc-${idx}`}>
+                    Armamento <span className="font-mono-tabular font-bold">{wc.serial}</span> ({wc.tipo}) figura en la comisión activa{' '}
+                    <span className="font-mono-tabular font-bold">{wc.codigo}</span> ({wc.jefe}) sin retorno al parque.
+                  </li>
+                ))}
+                {parkConflicts.internalDuplicateSerials.map((dup, idx) => (
+                  <li key={`dup-${idx}`}>
+                    Serial repetido dentro de este mismo formulario: <span className="font-mono-tabular font-bold">{dup}</span>.
+                  </li>
+                ))}
+              </ul>
+              {parkConflicts.internalDuplicateSerials.length === 0 && (
+                <label className="flex items-start gap-2 pt-1 border-t border-red-500/30 text-[11px] text-amber-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowDuplicateOverride}
+                    onChange={(e) => setAllowDuplicateOverride(e.target.checked)}
+                    className="mt-0.5 accent-amber-500"
+                  />
+                  <span>
+                    <AlertTriangle className="w-3 h-3 inline mr-1 text-amber-400" />
+                    Confirmo que cuento con autorización de Comando para reasignación/relevo en sitio del recurso señalado.
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
             <button

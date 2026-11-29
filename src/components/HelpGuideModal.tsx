@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BellRing,
   Building2,
   Car,
@@ -22,6 +23,7 @@ import {
 
 export type HelpNavTab =
   | 'mapa'
+  | 'comando'
   | 'unidades'
   | 'comisiones'
   | 'verificacion'
@@ -116,23 +118,43 @@ const HELP_SECTIONS: HelpSection[] = [
     keywords: ['mapa', 'capas', 'limites', 'municipios', 'estado', 'colores', 'transparente', 'leyenda', 'ampliar', 'ocultar', 'columnas', 'paneles', 'rutas', 'satelite', 'buscar', 'trujillo', 'coordenadas', 'ubicacion'],
   },
   {
+    id: 'comando',
+    title: 'Sala Situacional, Parte Diario 24h, PDF Oficial y Entrega de Guardia',
+    shortTitle: 'Comando y Relevo',
+    summary:
+      'Tablero ejecutivo para exposiciones ante el Comando Superior, Parte Consolidado 24h, Actas PDF con membrete oficial y Libro Digital de Entrega y Recepción de Guardia.',
+    icon: BarChart3,
+    accentClass: 'text-rose-300 bg-rose-950/60 border-rose-500/40',
+    navTab: 'comando',
+    navLabel: 'Ir a Comando',
+    steps: [
+      'Abre la pestaña "Comando" para ver KPIs consolidados por Destacamento (D-231, DCR 23-1, DESUR-23), porcentaje de Visto Bueno, gráficos de despliegue y tendencia de novedades de 14 días.',
+      'Pulsa "Modo Presentación" para proyectar la Sala Situacional en pantalla completa (sin distracciones) en televisores o proyectores durante reuniones de Comando (pulsa ESC para salir).',
+      'Usa "Parte 24h" (en la barra superior o en Comando) para generar el Parte Diario Consolidado (24h, Hoy o 7 días) en formato Imprimir / PDF Oficial con membrete y bloques de firma, imagen PNG, texto .TXT, WhatsApp o Telegram.',
+      'En el Libro Digital de Entrega y Recepción de Guardia registra el relevo de turno (Saliente → Entrante): congela automáticamente comisiones activas, efectivos y armamento en calle, permite la firma digital de recepción del oficial entrante y genera su Acta PDF oficial.',
+    ],
+    adminNote:
+      'El Administrador cuenta en la pestaña Comando con el botón "Respaldo JSON" para descargar un respaldo completo auditable, y en Ajustes → Mi Perfil con la limpieza segura de registros de demostración.',
+    keywords: ['comando', 'sala situacional', 'presentacion', 'parte 24h', 'parte diario', 'pdf', 'imprimir', 'acta', 'entrega de guardia', 'relevo', 'turno', 'respaldo', 'backup'],
+  },
+  {
     id: 'comisiones',
-    title: 'Comisiones (Terrestres y Lacustres), GPS y Desvío',
+    title: 'Comisiones, Rastro GPS, Parque, Finalización y Visto Bueno',
     shortTitle: 'Comisiones y GPS',
     summary:
-      'Despliega y controla múltiples comisiones simultáneas con personal, armamento, seguimiento GPS en vivo y alertas por desvío.',
+      'Despliega comisiones terrestres y lacustres con control anti-duplicidad de armamento/vehículos, rastro histórico GPS, retorno de parque y firma de Visto Bueno de Comando.',
     icon: Radio,
     accentClass: 'text-cyan-400 bg-cyan-500/15 border-cyan-500/30',
     navTab: 'comisiones',
     navLabel: 'Ir a Comisiones',
     steps: [
-      'Pulsa el botón verde "Nueva Comisión" (arriba a la derecha) para registrar modalidad Terrestre o Lacustre, jefe de comisión, efectivos, vehículo o embarcación, seriales de armamento y Cuadrante de Paz asignado.',
-      'Abre una comisión para editar sus datos, cambiar su estado (En Ruta, En Puesto, Finalizada) o compartir el parte operativo.',
-      'Activa "GPS en Vivo" desde tu teléfono para transmitir tu posición en tiempo real y actualizar automáticamente la ubicación de la comisión.',
-      'Alerta Visual de Desvío: el sistema compara la coordenada actual con el sector o Cuadrante de Paz asignado y muestra una alerta visual en el mapa si la patrulla excede el radio permitido (por defecto 5 km, ajustable desde el mapa).',
+      'Pulsa "Nueva Comisión" para registrar modalidad Terrestre o Lacustre, jefe de comisión, efectivos, vehículo/embarcación y seriales de armamento. El sistema verifica en tiempo real que la placa o seriales de armas no estén asignados simultáneamente a otra comisión activa.',
+      'Activa "GPS en Vivo" o reubica la comisión en el mapa: el sistema guarda el rastro histórico GPS (trazado punteado cian en el mapa) y calcula la distancia patrullada en kilómetros.',
+      'Las comisiones activas con más de 2 horas sin reporte o más de 6 horas abiertas muestran una alerta visual automática de inactividad y desvío por geocerca.',
+      'Al culminar la misión, el Jefe de Comisión (o Supervisor/Admin) pulsa "Finalizar" para registrar el resultado, detenidos, incautaciones y confirmar el retorno conforme de armamento, munición y vehículo. Luego un Supervisor/Administrador puede otorgar "Visto Bueno (Recibido Conforme)" en el Registro Histórico e imprimir el Acta Oficial PDF.',
     ],
-    tip: 'Puedes modificar el radio máximo de desvío en kilómetros (por ejemplo 3 km, 5 km o 10 km) directamente desde el control de Radio en el mapa.',
-    keywords: ['comision', 'comisiones', 'terrestre', 'lacustre', 'lancha', 'gps', 'vivo', 'desvio', 'radio', '5km', 'armamento'],
+    tip: 'Desde el menú Compartir de cualquier comisión puedes enviar el reporte resumido a WhatsApp o Telegram, descargar tarjeta PNG/.TXT o imprimir el Acta Oficial PDF con membrete del CZGNB-23.',
+    keywords: ['comision', 'comisiones', 'terrestre', 'lacustre', 'lancha', 'gps', 'rastro', 'vivo', 'desvio', 'radio', 'armamento', 'duplicidad', 'parque', 'finalizar', 'historico', 'visto bueno', 'inactividad', 'pdf'],
   },
   {
     id: 'cuadrantes',
@@ -184,8 +206,9 @@ const HELP_SECTIONS: HelpSection[] = [
       'Registra novedades clasificadas por categoría: Homicidios / Delitos Graves (homicidio, femicidio, lesiones graves, enfrentamiento, secuestro, extorsión), Criminalidad Rural/Lacustre (abigeato, piratería lacustre, hurto de vehículos) y Delitos Ambientales (tala ilegal, incendio forestal, minería ilegal, contaminación hídrica, tráfico de fauna y desechos tóxicos).',
       'Asigna la severidad (Crítica, Alta, Media, Baja) y actualiza el estado del caso (Activa, En Atención o Cerrada) conforme avanza la actuación.',
       'Utiliza los filtros por categoría, severidad o buscador de texto para analizar zonas críticas y presiona "Ubicar en Mapa" para saltar al sitio exacto.',
+      'Abre la subpestaña "Mapa de Calor" en Criminalidad (o activa la capa "Mapa de Calor" en el Mapa Operativo) para visualizar la densidad térmica de incidentes por ventana de tiempo (24h, 7d, 30d, 90d o histórico) y reproducir su evolución cronológica.',
     ],
-    keywords: ['homicidio', 'femicidio', 'delito', 'criminalidad', 'ambiental', 'tala', 'incendio', 'abigeato', 'pirateria', 'secuestro', 'extorsion'],
+    keywords: ['homicidio', 'femicidio', 'delito', 'criminalidad', 'ambiental', 'tala', 'incendio', 'abigeato', 'pirateria', 'secuestro', 'extorsion', 'mapa de calor', 'densidad', 'heatmap', 'evolucion'],
   },
   {
     id: 'manifestaciones',
@@ -219,11 +242,11 @@ const HELP_SECTIONS: HelpSection[] = [
     steps: [
       'Desde la ficha de cualquier comisión, pulsa "Solicitar Apoyo (SOS)" y escribe el motivo: se activará una barra roja de emergencia en todas las sesiones con sonido táctico.',
       'La barra SOS muestra automáticamente las comisiones y puestos de fuerzas amigas más cercanos junto con su distancia en kilómetros para despachar apoyo.',
-      'Toca el icono de Campana (parte superior derecha) para habilitar las notificaciones push del navegador/teléfono, activar o silenciar el audio y revisar el historial de alertas recientes.',
+      'Toca el icono de Ajustes (engranaje) en la barra superior, el botón "Ajustes" dentro de la campana o tu perfil en la parte inferior izquierda para personalizar qué tipos de alertas push deseas recibir: Alertas S.O.S, Novedades Operativas y Alertas de Inteligencia (GEDOs y Fuerzas Aliadas), además del sonido.',
       'Haz clic en cualquier alerta del historial o notificación emergente para centrar el mapa en el lugar del evento.',
     ],
-    tip: 'En la campana puedes usar "Probar alerta" para verificar que el sonido y las notificaciones funcionan correctamente en tu dispositivo.',
-    keywords: ['sos', 'apoyo', 'emergencia', 'notificacion', 'notificaciones', 'push', 'campana', 'sonido', 'alerta', 'refuerzo'],
+    tip: 'Tus preferencias de notificaciones se guardan automáticamente por usuario. En Ajustes o en la campana puedes usar "Probar Alerta" para verificar tu dispositivo.',
+    keywords: ['sos', 'apoyo', 'emergencia', 'notificacion', 'notificaciones', 'push', 'campana', 'sonido', 'alerta', 'refuerzo', 'ajustes', 'perfil', 'preferencias', 'filtrar', 'inteligencia'],
   },
   {
     id: 'verificacion',
@@ -253,13 +276,14 @@ const HELP_SECTIONS: HelpSection[] = [
     navTab: 'inteligencia',
     navLabel: 'Ir a Inteligencia',
     steps: [
+      'Consulta el Panel de Resumen Estadístico en la parte superior para comparar la cantidad de zonas de bandas (GEDOs) y fuerzas aliadas por municipio y por organismo; haz clic sobre la barra de cualquier municipio para filtrar los listados.',
       'Registra Zonas de Bandas indicando nombre o alias, municipio, sector, radio de amenaza en metros, peligrosidad, modalidad delictiva y recomendación táctica.',
       'Registra puestos de Fuerzas Amigas (GNB, PNB, Policía del Estado, Policía Municipal, CONAS, CICPC, Guardacostas) con su color institucional automático, teléfono y coordenadas.',
       'Si existe algún error de tipeo en el nombre, sector, teléfono o cualquier dato, pulsa el botón "Editar" en la tarjeta de la banda o fuerza amiga para corregirlo inmediatamente.',
       'Usa los botones rápidos de cada tarjeta para ubicar el puesto en el mapa o llamar directamente al organismo aliado.',
     ],
     tip: 'Revisa la sección "Colores y Símbolos" en esta misma guía para identificar de un vistazo el color de cada fuerza amiga en el mapa.',
-    keywords: ['inteligencia', 'bandas', 'grupos', 'fuerzas amigas', 'aliados', 'editar', 'corregir', 'gnb', 'pnb', 'conas', 'cicpc', 'policia', 'colores'],
+    keywords: ['inteligencia', 'bandas', 'gedo', 'gedos', 'estadisticas', 'grafico', 'municipios', 'grupos', 'fuerzas amigas', 'aliados', 'editar', 'corregir', 'gnb', 'pnb', 'conas', 'cicpc', 'policia', 'colores'],
   },
   {
     id: 'acceso',
@@ -276,8 +300,8 @@ const HELP_SECTIONS: HelpSection[] = [
       'Puedes actualizar tus datos personales (grado, cédula, teléfono y cargo) tocando tu nombre en la parte inferior del panel izquierdo.',
     ],
     adminNote:
-      'Como Administrador dispones del botón exclusivo "Usuarios y Privilegios" en la barra superior para ver cuántos usuarios tienes, cambiar el privilegio de cualquier usuario, aprobar o expulsar accesos, generar códigos secretos y auditar la bitácora completa.',
-    keywords: ['acceso', 'codigo secreto', 'expulsar', 'bloquear', 'administrador', 'auditoria', 'registro', 'usuarios', 'privilegio', 'privilegios', 'rol', 'permiso'],
+      'Como Administrador dispones del botón exclusivo "Usuarios y Privilegios" en la barra superior para ver cuántos usuarios tienes, cambiar privilegios, aprobar o expulsar accesos, generar códigos secretos, auditar la bitácora completa y exportar los logs filtrados en archivo CSV (UTF-8, compatible con Excel).',
+    keywords: ['acceso', 'codigo secreto', 'expulsar', 'bloquear', 'administrador', 'auditoria', 'registro', 'usuarios', 'privilegio', 'privilegios', 'rol', 'permiso', 'exportar', 'csv', 'excel', 'bitacora'],
   },
   {
     id: 'pwa',
@@ -290,10 +314,10 @@ const HELP_SECTIONS: HelpSection[] = [
     steps: [
       'Botón Compartir: pulsa "Compartir" para enviar el enlace de la aplicación por WhatsApp o copiarlo. Quienes ingresen desde el enlace lo harán siempre en Modo Usuario sin poder modificar la estructura de la app.',
       'Acceso desde teléfono: recomienda abrir el enlace directamente en Chrome (Android) o Safari (iPhone), fuera del navegador interno de WhatsApp, para iniciar sesión con Google sin bloqueos.',
-      'Modo sin conexión: si pierdes señal en zonas rurales o lacustres, la barra de estado te avisará y podrás seguir consultando los datos cargados hasta recuperar conexión.',
-      'Compartir partes: dentro de cualquier comisión o alerta SOS, pulsa Compartir para copiar o enviar el reporte estructurado con coordenadas GPS.',
+      'Modo sin conexión (caché local): la aplicación guarda persistencia local en el dispositivo (IndexedDB). Si pierdes cobertura en zonas rurales o lacustres de Trujillo, podrás seguir consultando los registros y encolar novedades; al recuperar señal se sincronizan automáticamente.',
+      'Compartir partes y actas: dentro de cualquier comisión o alerta SOS, pulsa Compartir para enviar el resumen por WhatsApp/Telegram, descargar tarjeta PNG/.TXT o imprimir el Acta Oficial PDF.',
     ],
-    keywords: ['celular', 'telefono', 'movil', 'android', 'iphone', 'offline', 'sin conexion', 'compartir', 'whatsapp', 'enlace', 'modo usuario'],
+    keywords: ['celular', 'telefono', 'movil', 'android', 'iphone', 'offline', 'sin conexion', 'cache', 'indexeddb', 'compartir', 'whatsapp', 'telegram', 'enlace', 'modo usuario'],
   },
 ];
 

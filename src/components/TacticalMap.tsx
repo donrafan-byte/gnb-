@@ -17,8 +17,11 @@ import {
   Crosshair,
   Edit3,
   Flame,
+  HeartPulse,
+  Landmark,
   Layers,
   Leaf,
+  LifeBuoy,
   MapPin,
   Maximize2,
   Megaphone,
@@ -35,6 +38,7 @@ import {
   Search,
   Shield,
   Skull,
+  Star,
   Trash2,
   Truck,
   X,
@@ -47,10 +51,11 @@ import {
   type RouteTravelMode,
 } from './MapSearchAndRoutePanel';
 import {
+  AGENCY_GROUP_ORDER,
+  AGENCY_GROUP_SHORT_LABELS,
   AGENCY_SHORT_LABELS,
   AGENCY_STYLES,
   COMMISSION_STATUS_LABELS,
-  DESTACAMENTO_META,
   INCIDENT_SEVERITY_LABELS,
   INCIDENT_TYPE_LABELS,
   LIGHTING_CONDITION_LABELS,
@@ -60,19 +65,30 @@ import {
   TRUJILLO_SECTORS,
   ZONE_UNIT_LEVEL_LABELS,
   ZONE_UNIT_STATUS_LABELS,
+  getDestacamentoMeta,
+  getFriendlyAgencyGroup,
   isEnvironmentalIncidentType,
   isPublicOrderIncidentType,
   isTrafficIncidentType,
   isViolentIncidentType,
   type Commission,
+  type FriendlyAgency,
+  type FriendlyAgencyGroup,
   type FriendlyForce,
   type GangZone,
   type Incident,
+  type IncidentCategoryGroup,
   type IncidentType,
   type LiveLocation,
   type PatrolPoint,
   type ZoneUnit,
 } from '../types/operations';
+import {
+  IncidentHeatmapOverlay,
+  HEATMAP_TIME_RANGE_LABELS,
+  filterIncidentsForHeatmap,
+  type HeatmapTimeRange,
+} from './IncidentHeatmapOverlay';
 import {
   CUADRANTE_TYPE_LABELS,
   CUADRANTE_TYPE_STYLES,
@@ -93,6 +109,10 @@ import {
   type CommissionDeviationInfo,
 } from '../lib/geo';
 
+const MAPS_LIBRARIES = ['marker', 'places', 'routes'];
+const MAPS_ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
+const MAP_CONTAINER_STYLE: React.CSSProperties = { width: '100%', height: '100%' };
+
 export type TacticalMapMode =
   | 'inspect'
   | 'mark_incident'
@@ -108,6 +128,7 @@ export interface MapLayerVisibility {
   cuadrantesPaz: boolean;
   sectorGeofence: boolean;
   incidents: boolean;
+  heatmap: boolean;
   patrolPoints: boolean;
   liveUsers: boolean;
   crimeZones: boolean;
@@ -155,6 +176,12 @@ interface TacticalMapProps {
   onToggleLeftPanel?: () => void;
   onToggleRightPanel?: () => void;
   onToggleWideMap?: () => void;
+  heatmapTimeRange?: HeatmapTimeRange;
+  onChangeHeatmapTimeRange?: (range: HeatmapTimeRange) => void;
+  heatmapCategoryFilter?: 'all' | IncidentCategoryGroup;
+  heatmapTimelineCutoffMs?: number | null;
+  heatmapRadiusScale?: number;
+  hideHeatmapRangePills?: boolean;
 }
 
 const DEFAULT_CENTER = { lat: 9.385, lng: -70.64 };
@@ -507,6 +534,96 @@ function TacticalCirclesOverlay({
   return null;
 }
 
+function CommissionTrailOverlay({
+  commission,
+  visible,
+}: {
+  commission: Commission | null;
+  visible: boolean;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map || !visible || !commission?.gpsTrail || commission.gpsTrail.length < 2) {
+      return;
+    }
+
+    const path = commission.gpsTrail.map((pt) => ({ lat: pt.lat, lng: pt.lng }));
+    const last = path[path.length - 1];
+    if (
+      Math.abs(last.lat - commission.lat) > 0.0001 ||
+      Math.abs(last.lng - commission.lng) > 0.0001
+    ) {
+      path.push({ lat: commission.lat, lng: commission.lng });
+    }
+
+    const trailColor = commission.modalidad === 'lacustre' ? '#38BDF8' : '#22D3EE';
+
+    const baseLine = new google.maps.Polyline({
+      map,
+      path,
+      clickable: false,
+      strokeColor: '#0C4A6E',
+      strokeOpacity: 0.45,
+      strokeWeight: 5,
+      zIndex: 12,
+    });
+
+    const dashedLine = new google.maps.Polyline({
+      map,
+      path,
+      clickable: false,
+      strokeOpacity: 0,
+      zIndex: 13,
+      icons: [
+        {
+          icon: {
+            path: 'M 0,-1 0,1',
+            strokeOpacity: 0.95,
+            strokeColor: trailColor,
+            scale: 2.6,
+          },
+          offset: '0',
+          repeat: '12px',
+        },
+        {
+          icon: {
+            path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+            scale: 2.5,
+            strokeColor: '#FFFFFF',
+            strokeWeight: 1,
+            fillColor: trailColor,
+            fillOpacity: 1,
+          },
+          offset: '50%',
+          repeat: '95px',
+        },
+      ],
+    });
+
+    const originDot = new google.maps.Circle({
+      map,
+      center: path[0],
+      radius: 45,
+      clickable: false,
+      strokeColor: '#FFFFFF',
+      strokeOpacity: 0.95,
+      strokeWeight: 1.5,
+      fillColor: trailColor,
+      fillOpacity: 0.9,
+      zIndex: 14,
+    });
+
+    return () => {
+      baseLine.setMap(null);
+      dashedLine.setMap(null);
+      originDot.setMap(null);
+    };
+  }, [map, visible, commission]);
+
+  return null;
+}
+
 export const TacticalMap: React.FC<TacticalMapProps> = ({
   commissions,
   zoneUnits,
@@ -547,12 +664,87 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onToggleLeftPanel,
   onToggleRightPanel,
   onToggleWideMap,
+  heatmapTimeRange,
+  onChangeHeatmapTimeRange,
+  heatmapCategoryFilter = 'all',
+  heatmapTimelineCutoffMs = null,
+  heatmapRadiusScale = 1,
+  hideHeatmapRangePills = false,
 }) => {
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
   const [mapTypeId, setMapTypeId] = useState<'hybrid' | 'roadmap' | 'terrain'>('hybrid');
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [deviationBannerCollapsed, setDeviationBannerCollapsed] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
+  const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
+  const [localHeatmapRange, setLocalHeatmapRange] = useState<HeatmapTimeRange>('all');
+  const [agencyGroupFilter, setAgencyGroupFilter] = useState<'all' | FriendlyAgencyGroup>('all');
+
+  const visibleFriendlyForces = useMemo(() => {
+    if (agencyGroupFilter === 'all') return friendlyForces;
+    return friendlyForces.filter(
+      (f) => getFriendlyAgencyGroup(f.organismo) === agencyGroupFilter
+    );
+  }, [friendlyForces, agencyGroupFilter]);
+
+  const agencyGroupCounts = useMemo(() => {
+    const counts: Record<FriendlyAgencyGroup, number> = {
+      seguridad: 0,
+      fanb: 0,
+      emergencias: 0,
+      salud: 0,
+      gobierno: 0,
+    };
+    for (const f of friendlyForces) {
+      counts[getFriendlyAgencyGroup(f.organismo)] += 1;
+    }
+    return counts;
+  }, [friendlyForces]);
+
+  const renderAgencyIcon = (agency: FriendlyAgency, className: string) => {
+    switch (agency) {
+      case 'ZODI':
+      case 'EJERCITO':
+        return <Star className={className} />;
+      case 'BOMBEROS':
+        return <Flame className={className} />;
+      case 'PROTECCION_CIVIL':
+        return <LifeBuoy className={className} />;
+      case 'HOSPITAL':
+      case 'CENTRO_SALUD':
+        return <HeartPulse className={className} />;
+      case 'GOBERNACION':
+      case 'ALCALDIA':
+        return <Landmark className={className} />;
+      case 'GUARDACOSTAS':
+        return <Anchor className={className} />;
+      default:
+        return <Shield className={className} />;
+    }
+  };
+
+  const activeHeatmapRange = heatmapTimeRange ?? localHeatmapRange;
+  const handleSetHeatmapRange = useCallback(
+    (next: HeatmapTimeRange) => {
+      if (onChangeHeatmapTimeRange) {
+        onChangeHeatmapTimeRange(next);
+      } else {
+        setLocalHeatmapRange(next);
+      }
+    },
+    [onChangeHeatmapTimeRange]
+  );
+
+  const heatmapIncidents = useMemo(
+    () =>
+      filterIncidentsForHeatmap(
+        incidents,
+        activeHeatmapRange,
+        heatmapCategoryFilter,
+        heatmapTimelineCutoffMs
+      ),
+    [incidents, activeHeatmapRange, heatmapCategoryFilter, heatmapTimelineCutoffMs]
+  );
 
   const commissionDeviations = useMemo(() => {
     const list: CommissionDeviationInfo[] = [];
@@ -873,7 +1065,24 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
         {/* Layer Toggles & Map Type */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <div className="flex items-center bg-[#0B1117] border border-slate-800 rounded-md p-0.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setMobileLayersOpen((v) => !v)}
+            className={`md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              mobileLayersOpen
+                ? 'bg-emerald-700/90 border-emerald-400/70 text-white'
+                : 'bg-[#192332] border-slate-700/80 text-slate-200'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Capas ({Object.values(layers).filter(Boolean).length})
+          </button>
+
+          <div
+            className={`${
+              mobileLayersOpen ? 'flex' : 'hidden md:flex'
+            } items-center bg-[#0B1117] border border-slate-800 rounded-md p-0.5 flex-wrap`}
+          >
             {(
               [
                 { key: 'boundaries', label: 'Límites Edo/Mun' },
@@ -884,9 +1093,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 { key: 'liveUsers', label: 'GPS Vivo' },
                 { key: 'patrolPoints', label: 'Patrullaje' },
                 { key: 'incidents', label: 'Novedades' },
+                { key: 'heatmap', label: 'Mapa de Calor' },
                 { key: 'crimeZones', label: 'Criminalidad' },
                 { key: 'gangZones', label: 'Bandas' },
-                { key: 'friendlyForces', label: 'F. Amigas' },
+                { key: 'friendlyForces', label: 'Organismos' },
               ] as const
             ).map((item) => (
               <button
@@ -897,9 +1107,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   layers[item.key]
                     ? item.key === 'sectorGeofence' && deviatedCommissions.length > 0
                       ? 'bg-orange-900/80 text-orange-100'
-                      : item.key === 'boundaries'
-                        ? 'bg-indigo-700/80 text-indigo-50'
-                        : 'bg-[#1F2D40] text-slate-100'
+                      : item.key === 'heatmap'
+                        ? 'bg-orange-600/90 text-white'
+                        : item.key === 'boundaries'
+                          ? 'bg-indigo-700/80 text-indigo-50'
+                          : 'bg-[#1F2D40] text-slate-100'
                     : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
@@ -1069,6 +1281,53 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         </div>
       </div>
 
+      {/* Institutional Category Filter Bar (visible when Organismos layer is active) */}
+      {layers.friendlyForces && friendlyForces.length > 0 && (
+        <div className="px-3 py-1.5 bg-[#0D141F] border-b border-slate-800/90 flex items-center gap-1.5 overflow-x-auto">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap shrink-0 mr-1">
+            Organismos Edo. Trujillo:
+          </span>
+          <button
+            type="button"
+            onClick={() => setAgencyGroupFilter('all')}
+            className={`px-2 py-0.5 text-[11px] font-semibold rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              agencyGroupFilter === 'all'
+                ? 'bg-sky-700/90 border-sky-400/70 text-white'
+                : 'bg-[#111822] border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Todos ({friendlyForces.length})
+          </button>
+          {AGENCY_GROUP_ORDER.map((grp) => {
+            const active = agencyGroupFilter === grp;
+            const grpAccent =
+              grp === 'seguridad'
+                ? 'bg-blue-800/90 border-blue-400/70 text-white'
+                : grp === 'fanb'
+                  ? 'bg-amber-800/90 border-amber-400/70 text-white'
+                  : grp === 'emergencias'
+                    ? 'bg-orange-700/90 border-orange-300/70 text-white'
+                    : grp === 'salud'
+                      ? 'bg-rose-700/90 border-rose-300/70 text-white'
+                      : 'bg-purple-800/90 border-purple-300/70 text-white';
+            return (
+              <button
+                key={grp}
+                type="button"
+                onClick={() => setAgencyGroupFilter(grp)}
+                className={`px-2 py-0.5 text-[11px] font-semibold rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? grpAccent
+                    : 'bg-[#111822] border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {AGENCY_GROUP_SHORT_LABELS[grp]} ({agencyGroupCounts[grp]})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Interactive Mode Guidance Banner */}
       {mapMode !== 'inspect' && (
         <div
@@ -1121,7 +1380,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           apiKey={apiKey}
           language="es"
           region="VE"
-          libraries={['marker', 'places', 'routes']}
+          libraries={MAPS_LIBRARIES}
         >
           <GoogleMap
             id="tactical-map"
@@ -1134,8 +1393,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             fullscreenControl={false}
             mapTypeControl={false}
             onClick={handleMapClick}
-            internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio', 'gmp_git_agentskills_v1']}
-            style={{ width: '100%', height: '100%' }}
+            internalUsageAttributionIds={MAPS_ATTRIBUTION_IDS}
+            style={MAP_CONTAINER_STYLE}
           >
             <CameraController
               focusTarget={effectiveFocus}
@@ -1171,6 +1430,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 </AdvancedMarker>
               ))}
 
+            <IncidentHeatmapOverlay
+              incidents={heatmapIncidents}
+              visible={layers.heatmap}
+              radiusScale={heatmapRadiusScale}
+            />
+
             <TacticalCirclesOverlay
               incidents={incidents}
               gangZones={gangZones}
@@ -1182,6 +1447,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               showLiveUsers={layers.liveUsers}
               showSectorGeofence={layers.sectorGeofence}
               showCuadrantesPaz={layers.cuadrantesPaz}
+            />
+
+            <CommissionTrailOverlay
+              commission={selectedCommission}
+              visible={layers.commissions}
             />
 
             <RoutePolylineOverlay
@@ -1244,7 +1514,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             {/* CZGNB-23 Organic Units (HQ, 3 Destacamentos, Companias, Puestos / PACs) */}
             {layers.zoneUnits &&
               zoneUnits.map((unit) => {
-                const meta = DESTACAMENTO_META[unit.destacamento];
+                const meta = getDestacamentoMeta(unit.destacamento);
                 const isHq = unit.nivel === 'comando_zona' || unit.nivel === 'destacamento';
                 const isCompania = unit.nivel === 'compania';
                 const shortName = unit.nombre
@@ -1301,24 +1571,26 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 );
               })}
 
-            {/* Friendly Forces Markers (Differentiated by Institutional Color) */}
+            {/* Institutional & Friendly Forces Markers (Differentiated by Category Icon & Institutional Color) */}
             {layers.friendlyForces &&
-              friendlyForces.map((force) => {
+              visibleFriendlyForces.map((force) => {
                 const style = AGENCY_STYLES[force.organismo];
+                const grp = getFriendlyAgencyGroup(force.organismo);
+                const zIdx = grp === 'fanb' ? 23 : grp === 'salud' || grp === 'emergencias' ? 21 : 20;
                 return (
                   <AdvancedMarker
                     key={force.id}
                     position={{ lat: force.lat, lng: force.lng }}
-                    zIndex={20}
+                    zIndex={zIdx}
                     onClick={() => setActivePopup({ kind: 'friendly', item: force })}
                     title={`${AGENCY_SHORT_LABELS[force.organismo]} — ${force.nombre}`}
                   >
                     <div
-                      className={`flex items-center gap-1 px-2 py-1 rounded border shadow-md hover:scale-105 transition-transform ${style.markerBg} ${
-                        !force.disponible ? 'opacity-65' : ''
+                      className={`flex items-center gap-1 px-1.5 py-0.5 rounded border shadow-md hover:scale-105 transition-transform ${style.markerBg} ${
+                        !force.disponible ? 'opacity-60' : ''
                       }`}
                     >
-                      <Shield className={`w-3 h-3 shrink-0 ${style.markerIcon}`} />
+                      {renderAgencyIcon(force.organismo, `w-3 h-3 shrink-0 ${style.markerIcon}`)}
                       <span className="font-mono-tabular text-[10px] font-bold tracking-tight whitespace-nowrap">
                         {AGENCY_SHORT_LABELS[force.organismo]}
                       </span>
@@ -1701,7 +1973,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
                   {activePopup.kind === 'zone_unit' && (() => {
                     const u = activePopup.item;
-                    const meta = DESTACAMENTO_META[u.destacamento];
+                    const meta = getDestacamentoMeta(u.destacamento);
                     return (
                       <>
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -2278,7 +2550,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
                   {activePopup.kind === 'municipality' && (() => {
                     const muni = activePopup.item;
-                    const destMeta = DESTACAMENTO_META[muni.destacamento];
+                    const destMeta = getDestacamentoMeta(muni.destacamento);
                     const muniNameLower = muni.nombre.toLowerCase();
                     const muniUnits = zoneUnits.filter((u) =>
                       u.municipio.toLowerCase().includes(muniNameLower)
@@ -2628,14 +2900,26 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   <span className="w-2.5 h-2.5 rounded-sm inline-block bg-amber-600 border border-amber-200" />
                   DESUR-23
                 </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm inline-block bg-cyan-600 border border-cyan-200" />
+                  UESV-23
+                </span>
               </div>
             )}
             {layers.friendlyForces && (
-              <div className="pt-1 border-t border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-300">
-                <span className="text-slate-400 font-semibold">F. Amigas:</span>
+              <div className="pt-1 border-t border-slate-800 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-slate-300">
+                <span className="text-slate-400 font-semibold">Organismos:</span>
                 <span className="inline-flex items-center gap-1">
-                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.GNB.dot}`} />
-                  GNB
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.ZODI.dot}`} />
+                  ZODI
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.EJERCITO.dot}`} />
+                  Ejército
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.CICPC.dot}`} />
+                  CICPC
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.PNB.dot}`} />
@@ -2643,20 +2927,112 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.POLICIA_ESTADAL.dot}`} />
-                  Estadal
+                  CPET
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.POLICIA_MUNICIPAL.dot}`} />
-                  Municipal
+                  Pol.Mun
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.SEBIN.dot}`} />
+                  SEBIN
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.DGCIM.dot}`} />
+                  DGCIM
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.SIPET.dot}`} />
+                  SIPET
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.CONAS.dot}`} />
                   CONAS
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.CICPC.dot}`} />
-                  CICPC
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.PROTECCION_CIVIL.dot}`} />
+                  P. Civil
                 </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.BOMBEROS.dot}`} />
+                  Bomberos
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.HOSPITAL.dot}`} />
+                  Hospitales
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.CENTRO_SALUD.dot}`} />
+                  CDI/Salud
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.GOBERNACION.dot}`} />
+                  Gobernación
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className={`w-2.5 h-2.5 rounded-sm inline-block ${AGENCY_STYLES.ALCALDIA.dot}`} />
+                  Alcaldías
+                </span>
+              </div>
+            )}
+            {layers.heatmap && (
+              <div className="pt-1 border-t border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-300">
+                <span className="text-orange-300 font-semibold">Mapa de Calor (Densidad):</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Baja</span>
+                  <span
+                    className="w-24 h-2 rounded-full inline-block border border-slate-700"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #2563EB 0%, #06B6D4 25%, #22C55E 50%, #FACC15 72%, #F97316 88%, #EF4444 100%)',
+                    }}
+                  />
+                  <span>Crítica</span>
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Compact Floating Thermal Scale & Time Range Control when Heatmap Layer is Active */}
+        {layers.heatmap && (
+          <div className="absolute bottom-3 right-3 bg-[#0B1117]/94 backdrop-blur-sm border border-orange-500/45 rounded-md px-3 py-2 text-[11px] text-slate-200 space-y-1.5 pointer-events-auto shadow-xl max-w-[92%]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-orange-300">
+                <Flame className="w-3.5 h-3.5 text-orange-400" />
+                Densidad de Incidentes ({heatmapIncidents.length})
+              </span>
+              <span className="text-[10px] text-slate-400 font-mono-tabular">
+                {HEATMAP_TIME_RANGE_LABELS[activeHeatmapRange]}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] text-slate-400">
+              <span>Baja</span>
+              <div
+                className="flex-1 h-2 min-w-[110px] rounded-full border border-slate-700/80"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(37,99,235,0.85) 0%, #06B6D4 24%, #22C55E 48%, #FACC15 72%, #F97316 86%, #EF4444 100%)',
+                }}
+              />
+              <span className="text-red-300 font-semibold">Alta / Crítica</span>
+            </div>
+            {!hideHeatmapRangePills && (
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                {(['24h', '7d', '30d', '90d', 'all'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => handleSetHeatmapRange(r)}
+                    className={`px-1.5 py-0.5 text-[10px] font-semibold rounded transition-colors cursor-pointer ${
+                      activeHeatmapRange === r
+                        ? 'bg-orange-600 text-white'
+                        : 'bg-[#192332] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {r === 'all' ? 'Todo' : r}
+                  </button>
+                ))}
               </div>
             )}
           </div>

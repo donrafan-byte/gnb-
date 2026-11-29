@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Copy,
+  Download,
   FileWarning,
   KeyRound,
   Lock,
@@ -64,6 +65,7 @@ interface AuditRegistryModalProps {
     rawCode: string;
     maxUses: number;
   }) => Promise<{ ok: boolean; message?: string }>;
+  onUpdateAccessCodeMaxUses?: (code: AccessCodeRecord, nextMaxUses: number) => Promise<void>;
   onToggleAccessCodeActive: (code: AccessCodeRecord) => Promise<void>;
   onDeleteAccessCode: (code: AccessCodeRecord) => Promise<void>;
   onClose: () => void;
@@ -101,9 +103,19 @@ function formatTimestamp(ms?: number): string {
 }
 
 function escapeCsvCell(val: string): string {
-  const neutralized = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+  const neutralized = /^[\s]*[=+\-@\t\r]/.test(val) ? `'${val}` : val;
   const safe = neutralized.replace(/"/g, '""');
   return `"${safe}"`;
+}
+
+function sanitizeFilenameSlug(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
 }
 
 const EXPEL_REASON_PRESETS = [
@@ -163,6 +175,7 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
   onExpelOfficer,
   onRehabilitateOfficer,
   onCreateAccessCode,
+  onUpdateAccessCodeMaxUses,
   onToggleAccessCodeActive,
   onDeleteAccessCode,
   onClose,
@@ -184,6 +197,11 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
   });
   const [customTo, setCustomTo] = useState(() => toLocalDateKey(new Date()));
   const [copiedCsv, setCopiedCsv] = useState(false);
+  const [csvDelimiter, setCsvDelimiter] = useState<',' | ';'>(',');
+  const [exportedFeedback, setExportedFeedback] = useState<{
+    filename: string;
+    count: number;
+  } | null>(null);
 
   // Access control, privilege management & expulsion state (Command Admin)
   const [expellingUid, setExpellingUid] = useState<string | null>(null);
@@ -413,37 +431,104 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
     };
   }, [officers.length, filteredLogs, auditLogs]);
 
-  const handleCopyCsv = async () => {
+  const buildAuditCsv = (delimiter: ',' | ';'): string => {
     const headers = [
+      'ID_Evento',
       'Fecha_Hora',
+      'Fecha_ISO',
       'Grado',
       'Nombre',
       'Cedula',
       'Correo_Google',
       'Accion',
       'Entidad',
+      'ID_Entidad',
       'Severidad',
       'Detalle',
       'Dispositivo',
     ];
-    const rows = filteredLogs.map((l) =>
-      [
-        formatTimestamp(l.createdAt?.toMillis()),
+    const rows = filteredLogs.map((l) => {
+      const ms = l.createdAt?.toMillis();
+      return [
+        l.id,
+        formatTimestamp(ms),
+        ms ? new Date(ms).toISOString() : '',
         l.actorGrado || '',
         l.actorNombre,
         l.actorCedula || '',
         l.actorEmail,
         AUDIT_ACTION_LABELS[l.accion],
         AUDIT_ENTITY_LABELS[l.entidad],
+        l.entidadId || '',
         AUDIT_SEVERITY_LABELS[l.severidad],
         l.resumen,
         l.dispositivo || '',
       ]
         .map(escapeCsvCell)
-        .join(',')
-    );
+        .join(delimiter);
+    });
 
-    const csv = [headers.join(','), ...rows].join('\n');
+    return [headers.map(escapeCsvCell).join(delimiter), ...rows].join('\r\n');
+  };
+
+  const buildExportFilename = (): string => {
+    const now = new Date();
+    const dateStamp = toLocalDateKey(now);
+    const timeStamp = `${String(now.getHours()).padStart(2, '0')}${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+    const parts = ['auditoria_czgnb23'];
+
+    if (datePreset === 'custom') {
+      parts.push(`${customFrom || 'inicio'}_a_${customTo || dateStamp}`);
+    } else {
+      parts.push(datePreset);
+    }
+
+    if (riskFilter !== 'all') {
+      parts.push(sanitizeFilenameSlug(riskFilter));
+    }
+
+    if (actorFilter !== 'all') {
+      const selectedOfficer = officers.find((o) => o.uid === actorFilter);
+      if (selectedOfficer?.displayName) {
+        const slug = sanitizeFilenameSlug(selectedOfficer.displayName);
+        if (slug) parts.push(slug);
+      }
+    }
+
+    parts.push(`${dateStamp}_${timeStamp}`);
+    return `${parts.join('_')}.csv`;
+  };
+
+  const handleExportCsv = () => {
+    if (!isCommandAdmin || filteredLogs.length === 0) return;
+
+    const csvBody = buildAuditCsv(csvDelimiter);
+    const filename = buildExportFilename();
+    // Prefix UTF-8 BOM so Microsoft Excel preserves Spanish accents and ñ automatically
+    const blob = new Blob(['\uFEFF' + csvBody], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    setExportedFeedback({ filename, count: filteredLogs.length });
+    window.setTimeout(() => {
+      setExportedFeedback((curr) => (curr?.filename === filename ? null : curr));
+    }, 5500);
+  };
+
+  const handleCopyCsv = async () => {
+    if (filteredLogs.length === 0) return;
+    const csv = buildAuditCsv(csvDelimiter);
     try {
       await navigator.clipboard.writeText(csv);
       setCopiedCsv(true);
@@ -1015,11 +1100,10 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
                         onChange={(e) => setCodeMaxUses(Number(e.target.value))}
                         className="w-full bg-[#111822] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                       >
-                        <option value={1}>1 uso (único)</option>
-                        <option value={3}>3 usos</option>
-                        <option value={5}>5 usos</option>
+                        <option value={1}>1 uso</option>
                         <option value={10}>10 usos</option>
-                        <option value={25}>25 usos</option>
+                        <option value={-1}>Siempre (ilimitado)</option>
+                        <option value={0}>Nunca (bloqueado)</option>
                       </select>
                     </div>
                     <div className="md:col-span-2 flex items-end">
@@ -1063,8 +1147,14 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
                           {lastCreatedCode.code}
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          {lastCreatedCode.label} · Máximo {lastCreatedCode.maxUses}{' '}
-                          {lastCreatedCode.maxUses === 1 ? 'uso' : 'usos'}
+                          {lastCreatedCode.label} ·{' '}
+                          {lastCreatedCode.maxUses === -1
+                            ? 'Uso ilimitado (Siempre)'
+                            : lastCreatedCode.maxUses === 0
+                              ? 'Bloqueado (Nunca)'
+                              : `Máximo ${lastCreatedCode.maxUses} ${
+                                  lastCreatedCode.maxUses === 1 ? 'uso' : 'usos'
+                                }`}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1132,8 +1222,16 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-800/80 text-xs">
                         {accessCodes.map((code) => {
-                          const exhausted = code.usedCount >= code.maxUses;
+                          const isUnlimited = code.maxUses === -1;
+                          const isBlockedNever = code.maxUses === 0;
+                          const exhausted =
+                            !isUnlimited && !isBlockedNever && code.usedCount >= code.maxUses;
                           const isBusy = busyCodeId === code.id;
+                          const hasCustomLegacyMax =
+                            code.maxUses !== 1 &&
+                            code.maxUses !== 10 &&
+                            code.maxUses !== -1 &&
+                            code.maxUses !== 0;
                           return (
                             <tr key={code.id} className="hover:bg-[#111822]">
                               <td className="py-2.5 px-3">
@@ -1145,17 +1243,64 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
                               <td className="py-2.5 px-3 font-mono-tabular text-emerald-300 font-semibold">
                                 {code.codeHint}
                               </td>
-                              <td className="py-2.5 px-3 font-mono-tabular text-slate-200">
-                                {code.usedCount} / {code.maxUses}
+                              <td className="py-2.5 px-3">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono-tabular text-slate-200 whitespace-nowrap">
+                                    {isUnlimited
+                                      ? `${code.usedCount} / ∞`
+                                      : isBlockedNever
+                                        ? `${code.usedCount} / 0`
+                                        : `${code.usedCount} / ${code.maxUses}`}
+                                  </span>
+                                  {onUpdateAccessCodeMaxUses && (
+                                    <select
+                                      value={code.maxUses}
+                                      disabled={isBusy}
+                                      onChange={async (e) => {
+                                        const nextVal = Number(e.target.value);
+                                        setBusyCodeId(code.id);
+                                        try {
+                                          await onUpdateAccessCodeMaxUses(code, nextVal);
+                                        } finally {
+                                          setBusyCodeId(null);
+                                        }
+                                      }}
+                                      aria-label={`Cambiar usos permitidos de ${code.label}`}
+                                      className="bg-[#111822] border border-slate-700 rounded px-1.5 py-0.5 text-[11px] text-slate-200 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                                    >
+                                      {hasCustomLegacyMax && (
+                                        <option value={code.maxUses}>
+                                          {code.maxUses} usos
+                                        </option>
+                                      )}
+                                      <option value={1} disabled={code.usedCount > 1}>
+                                        1 uso
+                                      </option>
+                                      <option value={10} disabled={code.usedCount > 10}>
+                                        10 usos
+                                      </option>
+                                      <option value={-1}>Siempre</option>
+                                      <option value={0}>Nunca</option>
+                                    </select>
+                                  )}
+                                </div>
                               </td>
                               <td className="py-2.5 px-3">
-                                {!code.active ? (
+                                {isBlockedNever ? (
+                                  <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-red-950 text-red-300 border border-red-500/40">
+                                    Nunca (Bloqueado)
+                                  </span>
+                                ) : !code.active ? (
                                   <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-red-950 text-red-300 border border-red-500/40">
                                     Revocado
                                   </span>
                                 ) : exhausted ? (
                                   <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 text-slate-300 border border-slate-700">
                                     Agotado
+                                  </span>
+                                ) : isUnlimited ? (
+                                  <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-cyan-950 text-cyan-200 border border-cyan-500/40">
+                                    Siempre Activo
                                   </span>
                                 ) : (
                                   <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40">
@@ -1307,7 +1452,7 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
               {/* Filters Toolbar */}
               <div className="bg-[#111822] border border-slate-800 rounded-md p-3 space-y-2.5">
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-                  <div className="md:col-span-4 relative">
+                  <div className="md:col-span-5 relative">
                     <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
@@ -1318,7 +1463,7 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
                     />
                   </div>
 
-                  <div className="md:col-span-3">
+                  <div className="md:col-span-4">
                     <select
                       aria-label="Filtrar por usuario"
                       value={actorFilter}
@@ -1352,30 +1497,10 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
                       <option value="gps">GPS en Tiempo Real</option>
                     </select>
                   </div>
-
-                  <div className="md:col-span-2 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyCsv()}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#192332] hover:bg-[#243247] border border-slate-700 text-slate-200 rounded-md cursor-pointer"
-                    >
-                      {copiedCsv ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          CSV Copiado
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          Copiar CSV
-                        </>
-                      )}
-                    </button>
-                  </div>
                 </div>
 
-                {/* Date range selector */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                {/* Date range selector + Admin CSV Export Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 mr-1">
                       <Calendar className="w-3.5 h-3.5" />
@@ -1403,31 +1528,105 @@ export const AuditRegistryModal: React.FC<AuditRegistryModalProps> = ({
                         {p.label}
                       </button>
                     ))}
+
+                    {datePreset === 'custom' && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 ml-1">
+                        <label className="inline-flex items-center gap-1">
+                          <span>Desde:</span>
+                          <input
+                            type="date"
+                            value={customFrom}
+                            onChange={(e) => setCustomFrom(e.target.value)}
+                            className="bg-[#0B1117] border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1">
+                          <span>Hasta:</span>
+                          <input
+                            type="date"
+                            value={customTo}
+                            onChange={(e) => setCustomTo(e.target.value)}
+                            className="bg-[#0B1117] border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                          />
+                        </label>
+                      </div>
+                    )}
                   </div>
 
-                  {datePreset === 'custom' && (
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
-                      <label className="inline-flex items-center gap-1">
-                        <span>Desde:</span>
-                        <input
-                          type="date"
-                          value={customFrom}
-                          onChange={(e) => setCustomFrom(e.target.value)}
-                          className="bg-[#0B1117] border border-slate-700 rounded px-2 py-1 text-xs text-white"
-                        />
-                      </label>
-                      <label className="inline-flex items-center gap-1">
-                        <span>Hasta:</span>
-                        <input
-                          type="date"
-                          value={customTo}
-                          onChange={(e) => setCustomTo(e.target.value)}
-                          className="bg-[#0B1117] border border-slate-700 rounded px-2 py-1 text-xs text-white"
-                        />
-                      </label>
+                  {isCommandAdmin && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <select
+                        aria-label="Separador de columnas CSV"
+                        title="Separador de columnas CSV (use punto y coma para Excel en español si las columnas no se separan)"
+                        value={csvDelimiter}
+                        onChange={(e) => setCsvDelimiter(e.target.value as ',' | ';')}
+                        className="bg-[#0B1117] border border-slate-700 rounded-md px-2 py-1.5 text-[11px] text-slate-300 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                      >
+                        <option value=",">CSV Estándar (,)</option>
+                        <option value=";">Excel Español (;)</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        disabled={filteredLogs.length === 0}
+                        onClick={() => void handleCopyCsv()}
+                        title="Copiar los registros filtrados en formato CSV al portapapeles"
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold bg-[#192332] hover:bg-[#243247] disabled:opacity-45 disabled:cursor-not-allowed border border-slate-700 text-slate-200 rounded-md cursor-pointer transition-colors"
+                      >
+                        {copiedCsv ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            Copiado
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            Copiar
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={filteredLogs.length === 0}
+                        onClick={handleExportCsv}
+                        title={
+                          filteredLogs.length === 0
+                            ? 'No hay registros filtrados para exportar'
+                            : `Descargar ${filteredLogs.length} registros filtrados como archivo .csv`
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-md cursor-pointer transition-colors shadow-sm"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Exportar CSV ({filteredLogs.length})
+                      </button>
                     </div>
                   )}
                 </div>
+
+                {exportedFeedback && (
+                  <div className="flex items-center justify-between gap-2 bg-emerald-950/50 border border-emerald-500/45 rounded px-3 py-1.5 text-[11px] text-emerald-200">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="truncate">
+                        Exportado{' '}
+                        <strong className="font-mono-tabular text-white">
+                          {exportedFeedback.filename}
+                        </strong>{' '}
+                        ({exportedFeedback.count}{' '}
+                        {exportedFeedback.count === 1 ? 'registro' : 'registros'} · UTF-8)
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setExportedFeedback(null)}
+                      className="text-emerald-300/75 hover:text-white cursor-pointer shrink-0"
+                      aria-label="Ocultar aviso de exportación"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Chronological Audit Table */}

@@ -4,6 +4,7 @@ export interface PushNotificationPrefs {
   enabled: boolean;
   notifyIncidents: boolean;
   notifySupport: boolean;
+  notifyIntelligence: boolean;
   soundEnabled: boolean;
 }
 
@@ -14,6 +15,7 @@ export type OperationalAlertKind =
   | 'traffic'
   | 'homicide'
   | 'public_order'
+  | 'intelligence'
   | 'access_request'
   | 'test';
 
@@ -36,12 +38,20 @@ export const DEFAULT_PUSH_PREFS: PushNotificationPrefs = {
   enabled: true,
   notifyIncidents: true,
   notifySupport: true,
+  notifyIntelligence: true,
   soundEnabled: true,
 };
 
-export function loadPushPrefs(): PushNotificationPrefs {
+function getPrefsStorageKey(uid?: string): string {
+  return uid ? `${PREFS_STORAGE_KEY}_${uid}` : PREFS_STORAGE_KEY;
+}
+
+export function loadPushPrefs(uid?: string): PushNotificationPrefs {
   try {
-    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    const primaryKey = getPrefsStorageKey(uid);
+    const raw =
+      window.localStorage.getItem(primaryKey) ??
+      (uid ? window.localStorage.getItem(PREFS_STORAGE_KEY) : null);
     if (!raw) return DEFAULT_PUSH_PREFS;
     const parsed = JSON.parse(raw) as Partial<PushNotificationPrefs>;
     return {
@@ -50,6 +60,8 @@ export function loadPushPrefs(): PushNotificationPrefs {
         typeof parsed.notifyIncidents === 'boolean' ? parsed.notifyIncidents : true,
       notifySupport:
         typeof parsed.notifySupport === 'boolean' ? parsed.notifySupport : true,
+      notifyIntelligence:
+        typeof parsed.notifyIntelligence === 'boolean' ? parsed.notifyIntelligence : true,
       soundEnabled:
         typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
     };
@@ -58,9 +70,9 @@ export function loadPushPrefs(): PushNotificationPrefs {
   }
 }
 
-export function savePushPrefs(prefs: PushNotificationPrefs): void {
+export function savePushPrefs(prefs: PushNotificationPrefs, uid?: string): void {
   try {
-    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    window.localStorage.setItem(getPrefsStorageKey(uid), JSON.stringify(prefs));
   } catch {
     // Ignore storage quota or private browsing restrictions
   }
@@ -120,7 +132,7 @@ export async function dispatchSystemPushNotification(
 
   const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
     body: payload.body,
-    icon: '/assets/aistudio/ESCUDO_DCR23-1_11250c43.png',
+    icon: '/assets/escudo-czgnb23.png',
     badge: '/pwa-192x192.png',
     tag: payload.tag,
     renotify: true,

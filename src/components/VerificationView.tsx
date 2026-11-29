@@ -24,6 +24,7 @@ import {
 import {
   AGENCY_SHORT_LABELS,
   AGENCY_STYLES,
+  EMERGENCY_CALL_CONTACTS,
   TRUJILLO_SECTORS,
   VERIFICATION_RESULT_LABELS,
   WANTED_CRIME_SUGGESTIONS,
@@ -894,13 +895,33 @@ export const VerificationView: React.FC<VerificationViewProps> = ({
           {/* Left 5 Cols: Real-time Judicial Wanted Check */}
           <div className="lg:col-span-5 space-y-4">
             <div className="bg-[#111822] border border-slate-800 rounded-lg p-4 space-y-4">
-              <div>
-                <h2 className="font-display text-lg font-bold text-white">
-                  1. Consulta Rápida de Requerimiento
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Escribe la cédula, nombre, placa o serial para verificar si está solicitado o ya fue chequeado antes.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-white">
+                    1. Consulta Rápida de Requerimiento
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Escribe la cédula, nombre, placa o serial para verificar si está solicitado o ya fue chequeado antes.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={`tel:${sanitizePhoneForTel(EMERGENCY_CALL_CONTACTS.ven911.phone)}`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-red-700 hover:bg-red-600 border border-red-400/70 text-[11px] font-bold text-white transition-colors"
+                    title={`${EMERGENCY_CALL_CONTACTS.ven911.fullLabel} (${EMERGENCY_CALL_CONTACTS.ven911.phone})`}
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    Llamar 911
+                  </a>
+                  <a
+                    href={`tel:${sanitizePhoneForTel(EMERGENCY_CALL_CONTACTS.siipol.phone)}`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-sky-700 hover:bg-sky-600 border border-sky-400/70 text-[11px] font-bold text-white transition-colors"
+                    title={`${EMERGENCY_CALL_CONTACTS.siipol.fullLabel} (${EMERGENCY_CALL_CONTACTS.siipol.phone})`}
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    Llamar SIIPOL
+                  </a>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">

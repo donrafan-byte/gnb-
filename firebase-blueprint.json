@@ -9,7 +9,7 @@
         "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 150 },
         "unit": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23"] },
+        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23", "UESV-23"] },
         "compania": { "type": "string", "maxLength": 100 },
         "puesto": { "type": "string", "maxLength": 100 },
         "grado": { "type": "string", "maxLength": 40 },
@@ -44,8 +44,8 @@
         "label": { "type": "string", "minLength": 2, "maxLength": 100 },
         "codeHint": { "type": "string", "minLength": 4, "maxLength": 32 },
         "active": { "type": "boolean" },
-        "maxUses": { "type": "integer", "minimum": 1, "maximum": 100 },
-        "usedCount": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "maxUses": { "type": "integer", "minimum": -1, "maximum": 100, "description": "-1 = siempre (ilimitado), 0 = nunca (bloqueado), 1..100 = usos limitados" },
+        "usedCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdByEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 150 },
         "lastUsedByUid": { "type": "string", "maxLength": 128 },
@@ -121,7 +121,7 @@
         "armamento": { "type": "array", "description": "List of weapons and serial numbers assigned to the commission (1 to 20)." },
         "sector": { "type": "string", "minLength": 2, "maxLength": 100 },
         "cuadrantePaz": { "type": "string", "maxLength": 40 },
-        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23"] },
+        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23", "UESV-23"] },
         "compania": { "type": "string", "maxLength": 100 },
         "puesto": { "type": "string", "maxLength": 100 },
         "lat": { "type": "number" },
@@ -129,6 +129,30 @@
         "alertaApoyo": { "type": "boolean" },
         "motivoAlerta": { "type": "string", "maxLength": 300 },
         "notas": { "type": "string", "maxLength": 500 },
+        "autorizadaPor": { "type": "string", "maxLength": 120 },
+        "resultadoCategoria": {
+          "type": "string",
+          "enum": [
+            "sin_novedad",
+            "con_detenidos",
+            "incautacion_retencion",
+            "apoyo_prestado",
+            "novedad_reportada",
+            "suspendida_reprogramada"
+          ]
+        },
+        "resultadoResumen": { "type": "string", "maxLength": 800 },
+        "detenidosCount": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "incautacionesResumen": { "type": "string", "maxLength": 300 },
+        "finalizadaPor": { "type": "string", "maxLength": 120 },
+        "finalizadaPorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "finalizadaAt": { "type": "string", "format": "date-time" },
+        "gpsTrail": { "type": "array", "description": "Bounded GPS patrol breadcrumb trail (up to 60 coordinate points)." },
+        "armamentoRetornadoConforme": { "type": "boolean" },
+        "novedadArmamentoRetorno": { "type": "string", "maxLength": 300 },
+        "vistoBuenoPor": { "type": "string", "maxLength": 120 },
+        "vistoBuenoPorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vistoBuenoAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -202,7 +226,7 @@
         "sector": { "type": "string", "minLength": 2, "maxLength": 100 },
         "municipio": { "type": "string", "minLength": 2, "maxLength": 80 },
         "cuadrantePaz": { "type": "string", "maxLength": 40 },
-        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23"] },
+        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23", "UESV-23"] },
         "compania": { "type": "string", "maxLength": 100 },
         "puesto": { "type": "string", "maxLength": 100 },
         "descripcion": { "type": "string", "minLength": 3, "maxLength": 600 },
@@ -253,7 +277,7 @@
         "sector": { "type": "string", "minLength": 2, "maxLength": 100 },
         "municipio": { "type": "string", "minLength": 2, "maxLength": 80 },
         "cuadrantePaz": { "type": "string", "maxLength": 40 },
-        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23"] },
+        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23", "UESV-23"] },
         "compania": { "type": "string", "maxLength": 100 },
         "puesto": { "type": "string", "maxLength": 100 },
         "modalidad": { "type": "string", "enum": ["terrestre", "lacustre"] },
@@ -332,14 +356,21 @@
     },
     "FriendlyForce": {
       "title": "FriendlyForce",
-      "description": "Allied security force outpost (PNB, CICPC, Policia Estadal, Municipal, CONAS, GNB, Guardacostas).",
+      "description": "Allied citizen security, FANB/ZODI, emergency/rescue, health, and government institutions across Estado Trujillo.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "nombre": { "type": "string", "minLength": 2, "maxLength": 120 },
         "organismo": {
           "type": "string",
-          "enum": ["PNB", "CICPC", "POLICIA_ESTADAL", "POLICIA_MUNICIPAL", "CONAS", "GNB", "GUARDACOSTAS"]
+          "enum": [
+            "PNB", "CICPC", "POLICIA_ESTADAL", "POLICIA_MUNICIPAL",
+            "SEBIN", "DGCIM", "SIPET", "CONAS", "GNB", "GUARDACOSTAS",
+            "ZODI", "EJERCITO",
+            "PROTECCION_CIVIL", "BOMBEROS",
+            "HOSPITAL", "CENTRO_SALUD",
+            "GOBERNACION", "ALCALDIA"
+          ]
         },
         "sector": { "type": "string", "minLength": 2, "maxLength": 100 },
         "telefono": { "type": "string", "minLength": 7, "maxLength": 24, "pattern": "^\\+?[0-9\\-\\s]{7,20}$" },
@@ -375,7 +406,7 @@
         "codigo": { "type": "string", "minLength": 2, "maxLength": 32 },
         "nombre": { "type": "string", "minLength": 2, "maxLength": 120 },
         "nivel": { "type": "string", "enum": ["comando_zona", "destacamento", "compania", "puesto_pac"] },
-        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23"] },
+        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23", "UESV-23"] },
         "compania": { "type": "string", "maxLength": 100 },
         "municipio": { "type": "string", "minLength": 2, "maxLength": 80 },
         "sector": { "type": "string", "minLength": 2, "maxLength": 100 },
@@ -536,6 +567,7 @@
             "zoneUnit",
             "wantedRecord",
             "verificationLog",
+            "shiftHandover",
             "acceso",
             "codigo_secreto"
           ]
@@ -560,6 +592,50 @@
         "severidad",
         "dispositivo",
         "createdAt"
+      ]
+    },
+    "ShiftHandover": {
+      "title": "Shift Handover (Entrega y Recepción de Guardia)",
+      "description": "Formal digital shift handover record (Acta de Entrega de Guardia) capturing active commissions, personnel/weapons deployed, open incidents, and incoming officer sign-off.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23", "UESV-23"] },
+        "turno": { "type": "string", "enum": ["24h", "diurno", "nocturno"] },
+        "oficialSaliente": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "oficialSalienteCedula": { "type": "string", "maxLength": 24 },
+        "oficialEntrante": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "oficialEntranteCedula": { "type": "string", "maxLength": 24 },
+        "comisionesActivasCount": { "type": "number" },
+        "comisionesActivasResumen": { "type": "string", "maxLength": 1200 },
+        "efectivosEnCampo": { "type": "number" },
+        "armasEnCampo": { "type": "number" },
+        "novedadesAbiertasCount": { "type": "number" },
+        "armamentoNovedadCount": { "type": "number" },
+        "observacionesRelevo": { "type": "string", "maxLength": 1000 },
+        "recibidoPor": { "type": "string", "maxLength": 120 },
+        "recibidoPorUid": { "type": "string", "maxLength": 128 },
+        "recibidoAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "destacamento",
+        "turno",
+        "oficialSaliente",
+        "oficialSalienteCedula",
+        "oficialEntrante",
+        "oficialEntranteCedula",
+        "comisionesActivasCount",
+        "comisionesActivasResumen",
+        "efectivosEnCampo",
+        "armasEnCampo",
+        "novedadesAbiertasCount",
+        "armamentoNovedadCount",
+        "observacionesRelevo",
+        "createdAt",
+        "updatedAt"
       ]
     }
   },
@@ -611,6 +687,10 @@
     "/accessCodes/{codeHash}": {
       "schema": { "$ref": "#/entities/AccessCode" },
       "description": "SHA-256 hash-indexed secret authorization codes issued and revoked exclusively by the Command Administrator."
+    },
+    "/shiftHandovers/{handoverId}": {
+      "schema": { "$ref": "#/entities/ShiftHandover" },
+      "description": "Formal digital guard shift handover records (Actas de Entrega y Recepción de Guardia) shared across authorized CZGNB-23 officers."
     }
   }
 }

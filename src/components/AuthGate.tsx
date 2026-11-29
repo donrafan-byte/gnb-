@@ -126,7 +126,7 @@ export const AuthGate: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center gap-3.5">
               <img
-                src="/assets/aistudio/ESCUDO_DCR23-1_11250c43.png"
+                src="/assets/escudo-czgnb23.png"
                 alt="Escudo Comando de Zona Nro. 23 GNB Trujillo"
                 className="w-16 h-16 sm:w-20 sm:h-20 object-contain shrink-0 drop-shadow"
               />

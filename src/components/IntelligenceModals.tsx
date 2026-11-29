@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Shield, Skull, X } from 'lucide-react';
 import {
+  AGENCY_GROUP_LABELS,
+  AGENCY_GROUP_ORDER,
   AGENCY_LABELS,
   PHONE_REGEX,
   TRUJILLO_SECTORS,
+  getFriendlyAgencyGroup,
   type FriendlyAgency,
   type FriendlyForce,
   type GangOperationMode,
@@ -323,8 +326,8 @@ export const FriendlyForceFormModal: React.FC<{
             <Shield className="w-5 h-5" />
             <h2 className="font-display text-xl font-bold text-white">
               {isEditing
-                ? 'Editar Fuerza Amiga'
-                : 'Registrar Fuerza Amiga (PNB, CICPC, Estadal, CONAS)'}
+                ? 'Editar Organismo / Institución'
+                : 'Registrar Organismo de Seguridad, FANB, Salud o Gobierno'}
             </h2>
           </div>
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-white p-1 cursor-pointer">
@@ -341,21 +344,30 @@ export const FriendlyForceFormModal: React.FC<{
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Organismo</label>
+              <label className="block text-xs text-slate-400 mb-1">Tipo de Organismo</label>
               <select
                 value={organismo}
                 onChange={(e) => setOrganismo(e.target.value as FriendlyAgency)}
                 className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs text-white"
               >
-                {(Object.keys(AGENCY_LABELS) as FriendlyAgency[]).map((key) => (
-                  <option key={key} value={key}>
-                    {AGENCY_LABELS[key]}
-                  </option>
-                ))}
+                {AGENCY_GROUP_ORDER.map((group) => {
+                  const keys = (Object.keys(AGENCY_LABELS) as FriendlyAgency[]).filter(
+                    (k) => getFriendlyAgencyGroup(k) === group
+                  );
+                  return (
+                    <optgroup key={group} label={AGENCY_GROUP_LABELS[group]}>
+                      {keys.map((key) => (
+                        <option key={key} value={key}>
+                          {AGENCY_LABELS[key]}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })}
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Nombre de Estación / Destacamento</label>
+              <label className="block text-xs text-slate-400 mb-1">Nombre de Sede / Estación / Centro</label>
               <input
                 type="text"
                 required

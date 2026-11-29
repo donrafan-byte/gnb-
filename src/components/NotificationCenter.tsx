@@ -10,7 +10,9 @@ import {
   Leaf,
   MapPin,
   Megaphone,
+  Radar,
   Send,
+  Settings,
   ShieldAlert,
   Skull,
   Trash2,
@@ -34,6 +36,7 @@ interface NotificationCenterProps {
   onSendTestAlert: () => void;
   onLocateAlert: (alert: OperationalAlertItem) => void;
   onOpenAccessControl?: () => void;
+  onOpenSettings?: () => void;
   onMarkAllRead: () => void;
   onClearAlerts: () => void;
 }
@@ -59,6 +62,7 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
   onSendTestAlert,
   onLocateAlert,
   onOpenAccessControl,
+  onOpenSettings,
   onMarkAllRead,
   onClearAlerts,
 }) => {
@@ -142,14 +146,30 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
-              aria-label="Cerrar notificaciones"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenSettings();
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white bg-[#162231] hover:bg-[#1F2F44] border border-slate-700/80 rounded cursor-pointer"
+                  title="Personalizar preferencias de notificaciones push"
+                >
+                  <Settings className="w-3 h-3 text-emerald-400" />
+                  Ajustes
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                aria-label="Cerrar notificaciones"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* System Push Permission & Controls */}
@@ -232,11 +252,11 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
             )}
 
             {/* Alert Type Toggles */}
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => onUpdatePrefs({ notifySupport: !prefs.notifySupport })}
-                className={`px-2 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`px-2 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   prefs.notifySupport
                     ? 'bg-red-950/50 border-red-500/60 text-red-200'
                     : 'bg-[#111822] border-slate-800 text-slate-500'
@@ -248,7 +268,7 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdatePrefs({ notifyIncidents: !prefs.notifyIncidents })}
-                className={`px-2 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`px-2 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   prefs.notifyIncidents
                     ? 'bg-amber-950/50 border-amber-500/60 text-amber-200'
                     : 'bg-[#111822] border-slate-800 text-slate-500'
@@ -259,8 +279,20 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => onUpdatePrefs({ notifyIntelligence: !prefs.notifyIntelligence })}
+                className={`px-2 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  prefs.notifyIntelligence
+                    ? 'bg-indigo-950/60 border-indigo-500/60 text-indigo-200'
+                    : 'bg-[#111822] border-slate-800 text-slate-500'
+                }`}
+              >
+                <Radar className="w-3 h-3 shrink-0" />
+                Inteligencia
+              </button>
+              <button
+                type="button"
                 onClick={() => onUpdatePrefs({ soundEnabled: !prefs.soundEnabled })}
-                className={`px-2 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`px-2 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   prefs.soundEnabled
                     ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200'
                     : 'bg-[#111822] border-slate-800 text-slate-500'
@@ -329,6 +361,7 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
                 const isTraffic = item.kind === 'traffic';
                 const isHomicide = item.kind === 'homicide';
                 const isPublicOrder = item.kind === 'public_order';
+                const isIntelligence = item.kind === 'intelligence';
                 const isAccess = item.kind === 'access_request';
                 return (
                   <div
@@ -345,6 +378,8 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
                           <Skull className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                         ) : isPublicOrder ? (
                           <Megaphone className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
+                        ) : isIntelligence ? (
+                          <Radar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                         ) : isTraffic ? (
                           <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                         ) : isAccess ? (
@@ -360,13 +395,15 @@ export const NotificationBellMenu: React.FC<NotificationCenterProps> = ({
                               ? 'text-red-300'
                               : isPublicOrder
                                 ? 'text-fuchsia-300'
-                                : isTraffic
-                                  ? 'text-sky-300'
-                                  : isAccess
-                                    ? 'text-amber-300'
-                                    : isEnv
-                                      ? 'text-lime-300'
-                                      : 'text-amber-200'
+                                : isIntelligence
+                                  ? 'text-indigo-300'
+                                  : isTraffic
+                                    ? 'text-sky-300'
+                                    : isAccess
+                                      ? 'text-amber-300'
+                                      : isEnv
+                                        ? 'text-lime-300'
+                                        : 'text-amber-200'
                           }`}
                         >
                           {item.title}
@@ -442,6 +479,7 @@ export const LiveAlertToastStack: React.FC<LiveAlertToastStackProps> = ({
         const isTraffic = item.kind === 'traffic';
         const isHomicide = item.kind === 'homicide';
         const isPublicOrder = item.kind === 'public_order';
+        const isIntelligence = item.kind === 'intelligence';
         const isAccess = item.kind === 'access_request';
         return (
           <div
@@ -451,13 +489,15 @@ export const LiveAlertToastStack: React.FC<LiveAlertToastStackProps> = ({
                 ? 'bg-red-950/95 border-red-500 text-red-50'
                 : isPublicOrder
                   ? 'bg-fuchsia-950/95 border-fuchsia-400 text-fuchsia-50'
-                  : isTraffic
-                    ? 'bg-sky-950/95 border-sky-400/85 text-sky-50'
-                    : isAccess
-                      ? 'bg-amber-950/95 border-amber-500 text-amber-50'
-                      : isEnv
-                        ? 'bg-emerald-950/95 border-lime-500/80 text-lime-50'
-                        : 'bg-[#111822]/95 border-amber-500/80 text-slate-100'
+                  : isIntelligence
+                    ? 'bg-indigo-950/95 border-indigo-400 text-indigo-50'
+                    : isTraffic
+                      ? 'bg-sky-950/95 border-sky-400/85 text-sky-50'
+                      : isAccess
+                        ? 'bg-amber-950/95 border-amber-500 text-amber-50'
+                        : isEnv
+                          ? 'bg-emerald-950/95 border-lime-500/80 text-lime-50'
+                          : 'bg-[#111822]/95 border-amber-500/80 text-slate-100'
             }`}
           >
             <div className="flex items-start justify-between gap-2">
@@ -468,6 +508,8 @@ export const LiveAlertToastStack: React.FC<LiveAlertToastStackProps> = ({
                   <Skull className="w-4 h-4 text-rose-300 shrink-0" />
                 ) : isPublicOrder ? (
                   <Megaphone className="w-4 h-4 text-fuchsia-300 shrink-0" />
+                ) : isIntelligence ? (
+                  <Radar className="w-4 h-4 text-indigo-300 shrink-0" />
                 ) : isTraffic ? (
                   <Car className="w-4 h-4 text-sky-300 shrink-0" />
                 ) : isAccess ? (
@@ -485,15 +527,17 @@ export const LiveAlertToastStack: React.FC<LiveAlertToastStackProps> = ({
                         ? 'Alerta Crítica · Homicidio / Hecho Violento'
                         : isPublicOrder
                           ? 'Alerta Orden Público · Manifestación / Cierre de Vía'
-                          : isTraffic
-                            ? 'Alerta Seguridad Vial · Accidente de Tránsito'
-                            : isAccess
-                              ? 'Alerta de Seguridad · Solicitud de Acceso'
-                              : isEnv
-                                ? 'Alerta Push · Delito Ambiental'
-                                : item.kind === 'test'
-                                  ? 'Alerta Push · Prueba del Sistema'
-                                  : 'Alerta Push · Nueva Novedad'}
+                          : isIntelligence
+                            ? 'Alerta de Inteligencia · GEDO / Fuerza Aliada'
+                            : isTraffic
+                              ? 'Alerta Seguridad Vial · Accidente de Tránsito'
+                              : isAccess
+                                ? 'Alerta de Seguridad · Solicitud de Acceso'
+                                : isEnv
+                                  ? 'Alerta Push · Delito Ambiental'
+                                  : item.kind === 'test'
+                                    ? 'Alerta Push · Prueba del Sistema'
+                                    : 'Alerta Push · Nueva Novedad'}
                   </div>
                   <div className="text-xs font-bold truncate">{item.title}</div>
                 </div>

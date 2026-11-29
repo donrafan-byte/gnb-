@@ -3,7 +3,25 @@ import type { Timestamp } from 'firebase/firestore';
 export type OperationMode = 'terrestre' | 'lacustre';
 export type GangOperationMode = 'terrestre' | 'lacustre' | 'mixta';
 
-export type DestacamentoId = 'CZGNB-23' | 'D-231' | 'DCR-23-1' | 'DESUR-23';
+export type DestacamentoId =
+  | 'CZGNB-23'
+  | 'D-231'
+  | 'DCR-23-1'
+  | 'DESUR-23'
+  | 'UESV-23';
+
+export const EMERGENCY_CALL_CONTACTS = {
+  ven911: {
+    label: '911',
+    fullLabel: 'VEN-911 Emergencias',
+    phone: '911',
+  },
+  siipol: {
+    label: 'SIIPOL',
+    fullLabel: 'SIIPOL — Verificación Policial (CICPC Trujillo)',
+    phone: '+58 272-2361540',
+  },
+} as const;
 
 export type ZoneUnitLevel =
   | 'comando_zona'
@@ -118,9 +136,73 @@ export const DESTACAMENTO_META: Record<DestacamentoId, DestacamentoMeta> = {
     dotClass: 'bg-amber-400',
     accentText: 'text-amber-300',
   },
+  'UESV-23': {
+    id: 'UESV-23',
+    shortLabel: 'UESV-23',
+    nombreCompleto: 'Unidad Especial de Seguridad Vial (UESV-23)',
+    sede: 'Autopista Eje Vial Valera–Trujillo — Pampanito',
+    municipioSede: 'Pampanito',
+    mision: 'Patrullaje vial especializado, control de Troncal 001 (Panamericana), Troncal 007 y Eje Vial, prevención de siniestros y auxilio vial en el Estado Trujillo.',
+    prefijoComision: 'UESV23',
+    lat: 9.4068,
+    lng: -70.4995,
+    badgeClass: 'bg-cyan-950/90 text-cyan-200 border border-cyan-400/75',
+    borderClass: 'border-cyan-500/60',
+    markerClass: 'bg-cyan-800 border-cyan-300 text-white',
+    dotClass: 'bg-cyan-400',
+    accentText: 'text-cyan-300',
+  },
 };
 
-export const OPERATIONAL_DESTACAMENTOS: DestacamentoId[] = ['D-231', 'DCR-23-1', 'DESUR-23'];
+export const OPERATIONAL_DESTACAMENTOS: DestacamentoId[] = [
+  'D-231',
+  'DCR-23-1',
+  'DESUR-23',
+  'UESV-23',
+];
+
+const DESTACAMENTO_ALIASES: Record<string, DestacamentoId> = {
+  'CZGNB-23': 'CZGNB-23',
+  'CZGNB23': 'CZGNB-23',
+  'CZ-23': 'CZGNB-23',
+  'CZ23': 'CZGNB-23',
+  'D-231': 'D-231',
+  'D231': 'D-231',
+  'D 231': 'D-231',
+  'DCR-23-1': 'DCR-23-1',
+  'DCR 23-1': 'DCR-23-1',
+  'DCR23-1': 'DCR-23-1',
+  'DCR231': 'DCR-23-1',
+  'DESUR-23': 'DESUR-23',
+  'DESUR 23': 'DESUR-23',
+  'DESUR23': 'DESUR-23',
+  'UESV-23': 'UESV-23',
+  'UESV 23': 'UESV-23',
+  'UESV23': 'UESV-23',
+  'UESV': 'UESV-23',
+};
+
+export function normalizeDestacamentoId(
+  value: unknown,
+  fallback: DestacamentoId = 'CZGNB-23'
+): DestacamentoId {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  if (Object.prototype.hasOwnProperty.call(DESTACAMENTO_META, trimmed)) {
+    return trimmed as DestacamentoId;
+  }
+  const upper = trimmed.toUpperCase().replace(/\s+/g, ' ');
+  return DESTACAMENTO_ALIASES[upper] ?? fallback;
+}
+
+export function getDestacamentoMeta(
+  value?: string | null,
+  fallback: DestacamentoId = 'CZGNB-23'
+): DestacamentoMeta {
+  const id = normalizeDestacamentoId(value, fallback);
+  return DESTACAMENTO_META[id] ?? DESTACAMENTO_META[fallback] ?? DESTACAMENTO_META['CZGNB-23'];
+}
 
 export const ZONE_UNIT_LEVEL_LABELS: Record<ZoneUnitLevel, string> = {
   comando_zona: 'Comando de Zona (Sede HQ)',
@@ -141,6 +223,14 @@ export type CommissionStatus =
   | 'en_curso'
   | 'apoyo_requerido'
   | 'finalizada';
+
+export type CommissionOutcomeCategory =
+  | 'sin_novedad'
+  | 'con_detenidos'
+  | 'incautacion_retencion'
+  | 'apoyo_prestado'
+  | 'novedad_reportada'
+  | 'suspendida_reprogramada';
 
 export type IncidentType =
   // Delitos Graves / Contra las Personas (Homicidios y Violentos)
@@ -213,9 +303,70 @@ export type FriendlyAgency =
   | 'CICPC'
   | 'POLICIA_ESTADAL'
   | 'POLICIA_MUNICIPAL'
+  | 'SEBIN'
+  | 'DGCIM'
+  | 'SIPET'
   | 'CONAS'
   | 'GNB'
-  | 'GUARDACOSTAS';
+  | 'GUARDACOSTAS'
+  | 'ZODI'
+  | 'EJERCITO'
+  | 'PROTECCION_CIVIL'
+  | 'BOMBEROS'
+  | 'HOSPITAL'
+  | 'CENTRO_SALUD'
+  | 'GOBERNACION'
+  | 'ALCALDIA';
+
+export type FriendlyAgencyGroup =
+  | 'seguridad'
+  | 'fanb'
+  | 'emergencias'
+  | 'salud'
+  | 'gobierno';
+
+export const AGENCY_GROUP_ORDER: FriendlyAgencyGroup[] = [
+  'seguridad',
+  'fanb',
+  'emergencias',
+  'salud',
+  'gobierno',
+];
+
+export const AGENCY_GROUP_LABELS: Record<FriendlyAgencyGroup, string> = {
+  seguridad: 'Seguridad Ciudadana e Inteligencia',
+  fanb: 'FANB / ZODI / Ejército',
+  emergencias: 'Protección Civil y Bomberos',
+  salud: 'Hospitales y Centros de Salud',
+  gobierno: 'Gobernación y Alcaldías',
+};
+
+export const AGENCY_GROUP_SHORT_LABELS: Record<FriendlyAgencyGroup, string> = {
+  seguridad: 'Seguridad',
+  fanb: 'FANB / ZODI',
+  emergencias: 'PC / Bomberos',
+  salud: 'Salud',
+  gobierno: 'Gobierno',
+};
+
+export function getFriendlyAgencyGroup(agency: FriendlyAgency): FriendlyAgencyGroup {
+  switch (agency) {
+    case 'ZODI':
+    case 'EJERCITO':
+      return 'fanb';
+    case 'PROTECCION_CIVIL':
+    case 'BOMBEROS':
+      return 'emergencias';
+    case 'HOSPITAL':
+    case 'CENTRO_SALUD':
+      return 'salud';
+    case 'GOBERNACION':
+    case 'ALCALDIA':
+      return 'gobierno';
+    default:
+      return 'seguridad';
+  }
+}
 
 export interface PersonnelMember {
   grado: string;
@@ -229,6 +380,12 @@ export interface WeaponAssignment {
   serial: string;
   municion: string;
   asignadoA: string;
+}
+
+export interface GpsTrailPoint {
+  lat: number;
+  lng: number;
+  ts: number;
 }
 
 export interface LiveLocation {
@@ -272,6 +429,20 @@ export interface Commission {
   alertaApoyo: boolean;
   motivoAlerta: string;
   notas: string;
+  autorizadaPor?: string;
+  resultadoCategoria?: CommissionOutcomeCategory;
+  resultadoResumen?: string;
+  detenidosCount?: number;
+  incautacionesResumen?: string;
+  finalizadaPor?: string;
+  finalizadaPorUid?: string;
+  finalizadaAt?: Timestamp;
+  gpsTrail?: GpsTrailPoint[];
+  armamentoRetornadoConforme?: boolean;
+  novedadArmamentoRetorno?: string;
+  vistoBuenoPor?: string;
+  vistoBuenoPorUid?: string;
+  vistoBuenoAt?: Timestamp;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -416,6 +587,37 @@ export interface VerificationLog {
   updatedAt?: Timestamp;
 }
 
+export type ShiftTurnType = '24h' | 'diurno' | 'nocturno';
+
+export interface ShiftHandover {
+  id: string;
+  ownerId: string;
+  destacamento: DestacamentoId;
+  turno: ShiftTurnType;
+  oficialSaliente: string;
+  oficialSalienteCedula: string;
+  oficialEntrante: string;
+  oficialEntranteCedula: string;
+  comisionesActivasCount: number;
+  comisionesActivasResumen: string;
+  efectivosEnCampo: number;
+  armasEnCampo: number;
+  novedadesAbiertasCount: number;
+  armamentoNovedadCount: number;
+  observacionesRelevo: string;
+  recibidoPor?: string;
+  recibidoPorUid?: string;
+  recibidoAt?: Timestamp;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export const SHIFT_TURN_LABELS: Record<ShiftTurnType, string> = {
+  '24h': 'Guardia 24 Horas',
+  diurno: 'Turno Diurno',
+  nocturno: 'Turno Nocturno',
+};
+
 export const PHONE_REGEX = /^\+?[0-9\-\s]{7,20}$/;
 
 export const TRUJILLO_BOUNDS = {
@@ -459,6 +661,7 @@ export const TRUJILLO_SECTORS: Array<{
   { label: 'Sede CZGNB-23 (Santa Cruz, Valera)', municipio: 'Valera', lat: 9.3368, lng: -70.6062, modalidad: 'terrestre', destacamento: 'CZGNB-23' },
   { label: 'Sede D-231 — Antiguo Aeropuerto Carvajal', municipio: 'San Rafael de Carvajal', lat: 9.3408, lng: -70.5841, modalidad: 'terrestre', destacamento: 'D-231' },
   { label: 'Sede DESUR-23 — Sector Jalisco, Motatán', municipio: 'Motatán', lat: 9.3832, lng: -70.5978, modalidad: 'terrestre', destacamento: 'DESUR-23' },
+  { label: 'Sede Unidad Especial de Seguridad Vial (UESV-23) — Eje Vial Pampanito', municipio: 'Pampanito', lat: 9.4068, lng: -70.4995, modalidad: 'terrestre', destacamento: 'UESV-23' },
   { label: 'Sede DCR 23-1 — Santa Apolonia, La Ceiba', municipio: 'La Ceiba', lat: 9.4685, lng: -71.0665, modalidad: 'terrestre', destacamento: 'DCR-23-1' },
   { label: 'Puerto La Ceiba — Costa Lacustre', municipio: 'La Ceiba', lat: 9.4662, lng: -71.0845, modalidad: 'lacustre', destacamento: 'DCR-23-1' },
   { label: 'Muelle Moporo / Tomoporo (Lago)', municipio: 'La Ceiba', lat: 9.5750, lng: -71.1050, modalidad: 'lacustre', destacamento: 'DCR-23-1' },
@@ -481,6 +684,24 @@ export const COMMISSION_STATUS_LABELS: Record<CommissionStatus, string> = {
   en_curso: 'En Operación',
   apoyo_requerido: 'Requiere Apoyo',
   finalizada: 'Finalizada',
+};
+
+export const COMMISSION_OUTCOME_LABELS: Record<CommissionOutcomeCategory, string> = {
+  sin_novedad: 'Sin Novedad (Misión Cumplida)',
+  con_detenidos: 'Procedimiento con Detenidos',
+  incautacion_retencion: 'Incautación / Retención',
+  apoyo_prestado: 'Apoyo / Auxilio Prestado',
+  novedad_reportada: 'Con Novedad Reportada',
+  suspendida_reprogramada: 'Suspendida / Reprogramada',
+};
+
+export const COMMISSION_OUTCOME_STYLES: Record<CommissionOutcomeCategory, string> = {
+  sin_novedad: 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40',
+  con_detenidos: 'bg-red-950/80 text-red-200 border border-red-500/50',
+  incautacion_retencion: 'bg-amber-950/80 text-amber-200 border border-amber-500/50',
+  apoyo_prestado: 'bg-sky-950/80 text-sky-200 border border-sky-500/50',
+  novedad_reportada: 'bg-orange-950/80 text-orange-200 border border-orange-500/50',
+  suspendida_reprogramada: 'bg-slate-800/90 text-slate-300 border border-slate-600/50',
 };
 
 export const VIOLENT_INCIDENT_TYPES: IncidentType[] = [
@@ -709,21 +930,43 @@ export const LIGHTING_CONDITION_LABELS: Record<LightingCondition, string> = {
 export const AGENCY_LABELS: Record<FriendlyAgency, string> = {
   PNB: 'PNB — Policía Nacional Bolivariana',
   CICPC: 'CICPC — Policía Científica',
-  POLICIA_ESTADAL: 'CPET — Policía Estadal Trujillo',
+  POLICIA_ESTADAL: 'CPET — Policía del Estado Trujillo',
   POLICIA_MUNICIPAL: 'Policía Municipal',
+  SEBIN: 'SEBIN — Inteligencia Bolivariana',
+  DGCIM: 'DGCIM — Contrainteligencia Militar',
+  SIPET: 'SIPET — Investigación Penal Trujillo',
   CONAS: 'CONAS — Antiextorsión y Secuestro',
   GNB: 'GNB — Destacamento / Comando Rural',
   GUARDACOSTAS: 'Estación de Guardacostas (Lacustre)',
+  ZODI: 'ZODI Nro. 23 Trujillo — Defensa Integral',
+  EJERCITO: 'Ejército Bolivariano / FANB',
+  PROTECCION_CIVIL: 'Protección Civil y Adm. de Desastres',
+  BOMBEROS: 'Cuerpo de Bomberos del Edo. Trujillo',
+  HOSPITAL: 'Hospital / Red Hospitalaria',
+  CENTRO_SALUD: 'Centro de Salud / CDI / Ambulatorio',
+  GOBERNACION: 'Gobernación del Estado Trujillo',
+  ALCALDIA: 'Alcaldía Municipal',
 };
 
 export const AGENCY_SHORT_LABELS: Record<FriendlyAgency, string> = {
   PNB: 'PNB',
   CICPC: 'CICPC',
-  POLICIA_ESTADAL: 'Policía Estadal',
-  POLICIA_MUNICIPAL: 'Policía Municipal',
+  POLICIA_ESTADAL: 'CPET',
+  POLICIA_MUNICIPAL: 'Pol. Mun.',
+  SEBIN: 'SEBIN',
+  DGCIM: 'DGCIM',
+  SIPET: 'SIPET',
   CONAS: 'CONAS',
   GNB: 'GNB',
   GUARDACOSTAS: 'Guardacostas',
+  ZODI: 'ZODI-23',
+  EJERCITO: 'Ejército',
+  PROTECCION_CIVIL: 'Prot. Civil',
+  BOMBEROS: 'Bomberos',
+  HOSPITAL: 'Hospital',
+  CENTRO_SALUD: 'CDI / Salud',
+  GOBERNACION: 'Gobernación',
+  ALCALDIA: 'Alcaldía',
 };
 
 export interface AgencyColorStyle {
@@ -778,6 +1021,36 @@ export const AGENCY_STYLES: Record<FriendlyAgency, AgencyColorStyle> = {
     popupAccent: 'bg-yellow-400 text-slate-950',
     callButton: 'bg-yellow-400 hover:bg-yellow-300 text-slate-950',
   },
+  SEBIN: {
+    colorLabel: 'Índigo Oscuro',
+    markerBg: 'bg-indigo-900 border-indigo-300/90 text-white',
+    markerIcon: 'text-indigo-200',
+    dot: 'bg-indigo-800 border border-indigo-300/80',
+    badge: 'bg-indigo-900 text-indigo-100 border border-indigo-400/70',
+    cardBorder: 'border-indigo-600/80',
+    popupAccent: 'bg-indigo-900 text-white',
+    callButton: 'bg-indigo-800 hover:bg-indigo-700 text-white',
+  },
+  DGCIM: {
+    colorLabel: 'Gris Pizarra',
+    markerBg: 'bg-slate-800 border-slate-300/90 text-white',
+    markerIcon: 'text-amber-300',
+    dot: 'bg-slate-700 border border-amber-300/80',
+    badge: 'bg-slate-800 text-slate-100 border border-slate-400/70',
+    cardBorder: 'border-slate-500/80',
+    popupAccent: 'bg-slate-800 text-white',
+    callButton: 'bg-slate-800 hover:bg-slate-700 text-white',
+  },
+  SIPET: {
+    colorLabel: 'Cian Oscuro',
+    markerBg: 'bg-cyan-800 border-cyan-300/90 text-white',
+    markerIcon: 'text-cyan-200',
+    dot: 'bg-cyan-600 border border-cyan-200/80',
+    badge: 'bg-cyan-800 text-cyan-50 border border-cyan-400/70',
+    cardBorder: 'border-cyan-600/80',
+    popupAccent: 'bg-cyan-800 text-white',
+    callButton: 'bg-cyan-700 hover:bg-cyan-600 text-white',
+  },
   CONAS: {
     colorLabel: 'Negro',
     markerBg: 'bg-[#05070A] border-slate-300 text-white',
@@ -807,6 +1080,86 @@ export const AGENCY_STYLES: Record<FriendlyAgency, AgencyColorStyle> = {
     cardBorder: 'border-teal-600/80',
     popupAccent: 'bg-teal-700 text-white',
     callButton: 'bg-teal-700 hover:bg-teal-600 text-white',
+  },
+  ZODI: {
+    colorLabel: 'Dorado Militar',
+    markerBg: 'bg-amber-800 border-amber-300 text-white',
+    markerIcon: 'text-amber-200',
+    dot: 'bg-amber-600 border border-amber-200',
+    badge: 'bg-amber-800 text-amber-50 border border-amber-400/80',
+    cardBorder: 'border-amber-600/85',
+    popupAccent: 'bg-amber-800 text-white',
+    callButton: 'bg-amber-700 hover:bg-amber-600 text-white',
+  },
+  EJERCITO: {
+    colorLabel: 'Verde Oliva',
+    markerBg: 'bg-lime-900 border-lime-300/90 text-white',
+    markerIcon: 'text-lime-200',
+    dot: 'bg-lime-700 border border-lime-300/80',
+    badge: 'bg-lime-900 text-lime-50 border border-lime-400/70',
+    cardBorder: 'border-lime-700/85',
+    popupAccent: 'bg-lime-900 text-white',
+    callButton: 'bg-lime-800 hover:bg-lime-700 text-white',
+  },
+  PROTECCION_CIVIL: {
+    colorLabel: 'Naranja Rescate',
+    markerBg: 'bg-orange-600 border-orange-200 text-white',
+    markerIcon: 'text-orange-100',
+    dot: 'bg-orange-500 border border-orange-200',
+    badge: 'bg-orange-600 text-white border border-orange-300/80',
+    cardBorder: 'border-orange-500/80',
+    popupAccent: 'bg-orange-600 text-white',
+    callButton: 'bg-orange-600 hover:bg-orange-500 text-white',
+  },
+  BOMBEROS: {
+    colorLabel: 'Rojo Bomberos',
+    markerBg: 'bg-red-700 border-red-200 text-white',
+    markerIcon: 'text-amber-200',
+    dot: 'bg-red-600 border border-red-200',
+    badge: 'bg-red-700 text-white border border-red-400/80',
+    cardBorder: 'border-red-600/80',
+    popupAccent: 'bg-red-700 text-white',
+    callButton: 'bg-red-700 hover:bg-red-600 text-white',
+  },
+  HOSPITAL: {
+    colorLabel: 'Blanco / Cruz Roja',
+    markerBg: 'bg-rose-600 border-white text-white',
+    markerIcon: 'text-white',
+    dot: 'bg-rose-500 border border-white',
+    badge: 'bg-rose-600 text-white border border-rose-200/90',
+    cardBorder: 'border-rose-500/80',
+    popupAccent: 'bg-rose-600 text-white',
+    callButton: 'bg-rose-600 hover:bg-rose-500 text-white',
+  },
+  CENTRO_SALUD: {
+    colorLabel: 'Esmeralda Salud',
+    markerBg: 'bg-emerald-600 border-emerald-100 text-white',
+    markerIcon: 'text-white',
+    dot: 'bg-emerald-500 border border-emerald-100',
+    badge: 'bg-emerald-600 text-white border border-emerald-300/80',
+    cardBorder: 'border-emerald-500/80',
+    popupAccent: 'bg-emerald-600 text-white',
+    callButton: 'bg-emerald-600 hover:bg-emerald-500 text-white',
+  },
+  GOBERNACION: {
+    colorLabel: 'Púrpura Institucional',
+    markerBg: 'bg-purple-800 border-purple-200 text-white',
+    markerIcon: 'text-purple-200',
+    dot: 'bg-purple-600 border border-purple-200',
+    badge: 'bg-purple-800 text-purple-50 border border-purple-300/80',
+    cardBorder: 'border-purple-600/80',
+    popupAccent: 'bg-purple-800 text-white',
+    callButton: 'bg-purple-700 hover:bg-purple-600 text-white',
+  },
+  ALCALDIA: {
+    colorLabel: 'Violeta Municipal',
+    markerBg: 'bg-violet-700 border-violet-200/90 text-white',
+    markerIcon: 'text-violet-200',
+    dot: 'bg-violet-500 border border-violet-200',
+    badge: 'bg-violet-700 text-violet-50 border border-violet-300/80',
+    cardBorder: 'border-violet-600/80',
+    popupAccent: 'bg-violet-700 text-white',
+    callButton: 'bg-violet-700 hover:bg-violet-600 text-white',
   },
 };
 
@@ -937,6 +1290,7 @@ export type AuditEntity =
   | 'zoneUnit'
   | 'wantedRecord'
   | 'verificationLog'
+  | 'shiftHandover'
   | 'acceso'
   | 'codigo_secreto';
 
@@ -1034,6 +1388,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, string> = {
   zoneUnit: 'Unidad / Puesto CZ-23',
   wantedRecord: 'Orden de Solicitado',
   verificationLog: 'Verificación',
+  shiftHandover: 'Entrega de Guardia',
   acceso: 'Control de Acceso',
   codigo_secreto: 'Código Secreto',
 };

@@ -1,15 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Camera,
   Car,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Crosshair,
+  ExternalLink,
   Flame,
   Leaf,
   MapPin,
   Megaphone,
+  Pause,
   Phone,
+  Play,
+  RotateCcw,
   Search,
   ShieldCheck,
   Skull,
@@ -34,12 +40,16 @@ import {
   isTrafficIncidentType,
   isViolentIncidentType,
   type Commission,
+  type FriendlyForce,
+  type GangZone,
   type Incident,
   type IncidentCategoryGroup,
   type IncidentStatus,
   type IncidentType,
+  type LiveLocation,
   type PatrolCondition,
   type PatrolPoint,
+  type ZoneUnit,
 } from '../types/operations';
 import {
   CUADRANTE_TYPE_LABELS,
@@ -50,11 +60,23 @@ import {
   type CuadranteType,
 } from '../data/trujilloCuadrantes';
 import { formatCoords, sanitizePhoneForTel } from '../lib/geo';
+import { TacticalMap, type MapLayerVisibility } from './TacticalMap';
+import {
+  HEATMAP_TIME_RANGE_LABELS,
+  filterIncidentsForHeatmap,
+  getIncidentTimestampMs,
+  type HeatmapTimeRange,
+} from './IncidentHeatmapOverlay';
 
 interface CrimeMapViewProps {
   incidents: Incident[];
   patrolPoints: PatrolPoint[];
   commissions: Commission[];
+  zoneUnits?: ZoneUnit[];
+  gangZones?: GangZone[];
+  friendlyForces?: FriendlyForce[];
+  liveLocations?: LiveLocation[];
+  currentUserUid?: string;
   canOperate?: boolean;
   canDelete?: boolean;
   onStartMarkOnMap: () => void;
@@ -64,6 +86,7 @@ interface CrimeMapViewProps {
   onLocateCuadrante: (cuadrante: CuadrantePaz) => void;
   onLocateIncident: (incident: Incident) => void;
   onLocatePatrolPoint: (point: PatrolPoint) => void;
+  onOpenHeatmapInMainMap?: (timeRange: HeatmapTimeRange) => void;
   onUpdateStatus: (incident: Incident, status: IncidentStatus) => Promise<void>;
   onDeleteIncident: (incident: Incident) => void;
   onDeletePatrolPoint: (point: PatrolPoint) => void;
@@ -73,6 +96,11 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   incidents,
   patrolPoints,
   commissions,
+  zoneUnits = [],
+  gangZones = [],
+  friendlyForces = [],
+  liveLocations = [],
+  currentUserUid = '',
   canOperate = true,
   canDelete = true,
   onStartMarkOnMap,
@@ -82,16 +110,46 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   onLocateCuadrante,
   onLocateIncident,
   onLocatePatrolPoint,
+  onOpenHeatmapInMainMap,
   onUpdateStatus,
   onDeleteIncident,
   onDeletePatrolPoint,
 }) => {
-  const [section, setSection] = useState<'novedades' | 'cuadrantes' | 'patrullaje'>('novedades');
+  const [section, setSection] = useState<'novedades' | 'mapa_calor' | 'cuadrantes' | 'patrullaje'>(
+    'novedades'
+  );
   const [categoryFilter, setCategoryFilter] = useState<'all' | IncidentCategoryGroup>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | IncidentType>('all');
   const [cuadranteFilter, setCuadranteFilter] = useState<string>('all');
   const [patrolConditionFilter, setPatrolConditionFilter] = useState<'all' | PatrolCondition>('all');
   const [modeFilter, setModeFilter] = useState<'all' | 'terrestre' | 'lacustre'>('all');
+
+  // Heatmap Temporal Density state (embedded TacticalMap inside Criminalidad)
+  const [heatmapTimeRange, setHeatmapTimeRange] = useState<HeatmapTimeRange>('all');
+  const [heatmapCategory, setHeatmapCategory] = useState<'all' | IncidentCategoryGroup>('all');
+  const [heatmapRadiusScale, setHeatmapRadiusScale] = useState<number>(1);
+  const [timelineProgress, setTimelineProgress] = useState<number>(100);
+  const [timelinePlaying, setTimelinePlaying] = useState<boolean>(false);
+  const [heatmapFocusTarget, setHeatmapFocusTarget] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+    seq: number;
+  } | null>(null);
+  const [crimeMapLayers, setCrimeMapLayers] = useState<MapLayerVisibility>({
+    boundaries: true,
+    commissions: false,
+    zoneUnits: true,
+    cuadrantesPaz: false,
+    sectorGeofence: false,
+    incidents: true,
+    heatmap: true,
+    patrolPoints: false,
+    liveUsers: false,
+    crimeZones: false,
+    gangZones: true,
+    friendlyForces: false,
+  });
 
   // Cuadrantes de Paz filters
   const [cuadranteSearch, setCuadranteSearch] = useState('');
@@ -104,6 +162,89 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   const [lightbox, setLightbox] = useState<{ src: string; title: string; coords: string } | null>(
     null
   );
+
+  // Timeline bounds for incidents within the selected heatmap range & category
+  const heatmapBaseIncidents = useMemo(
+    () => filterIncidentsForHeatmap(incidents, heatmapTimeRange, heatmapCategory, null),
+    [incidents, heatmapTimeRange, heatmapCategory]
+  );
+
+  const timelineSpan = useMemo(() => {
+    if (heatmapBaseIncidents.length === 0) {
+      const now = Date.now();
+      return { minMs: now - 24 * 3600 * 1000, maxMs: now };
+    }
+    let minMs = Number.POSITIVE_INFINITY;
+    let maxMs = 0;
+    for (const inc of heatmapBaseIncidents) {
+      const ts = getIncidentTimestampMs(inc);
+      if (ts < minMs) minMs = ts;
+      if (ts > maxMs) maxMs = ts;
+    }
+    if (!Number.isFinite(minMs) || minMs === maxMs) {
+      return { minMs: maxMs - 3600 * 1000, maxMs };
+    }
+    return { minMs, maxMs };
+  }, [heatmapBaseIncidents]);
+
+  const timelineCutoffMs = useMemo(() => {
+    if (timelineProgress >= 100) return null;
+    return Math.round(
+      timelineSpan.minMs + ((timelineSpan.maxMs - timelineSpan.minMs) * timelineProgress) / 100
+    );
+  }, [timelineProgress, timelineSpan]);
+
+  const activeHeatmapIncidents = useMemo(
+    () =>
+      filterIncidentsForHeatmap(incidents, heatmapTimeRange, heatmapCategory, timelineCutoffMs),
+    [incidents, heatmapTimeRange, heatmapCategory, timelineCutoffMs]
+  );
+
+  const heatmapHotspots = useMemo(() => {
+    const map = new Map<
+      string,
+      { municipio: string; count: number; critical: number; latSum: number; lngSum: number }
+    >();
+    for (const inc of activeHeatmapIncidents) {
+      const key = inc.municipio || 'Estado Trujillo';
+      const entry = map.get(key) ?? {
+        municipio: key,
+        count: 0,
+        critical: 0,
+        latSum: 0,
+        lngSum: 0,
+      };
+      entry.count += 1;
+      if (inc.severidad === 'critica' || inc.severidad === 'alta') entry.critical += 1;
+      entry.latSum += inc.lat;
+      entry.lngSum += inc.lng;
+      map.set(key, entry);
+    }
+    return Array.from(map.values())
+      .map((e) => ({
+        municipio: e.municipio,
+        count: e.count,
+        critical: e.critical,
+        lat: e.latSum / e.count,
+        lng: e.lngSum / e.count,
+      }))
+      .sort((a, b) => b.count - a.count || b.critical - a.critical)
+      .slice(0, 5);
+  }, [activeHeatmapIncidents]);
+
+  useEffect(() => {
+    if (!timelinePlaying) return;
+    const timer = window.setInterval(() => {
+      setTimelineProgress((prev) => {
+        if (prev >= 100) {
+          setTimelinePlaying(false);
+          return 100;
+        }
+        return Math.min(100, prev + 4);
+      });
+    }, 350);
+    return () => window.clearInterval(timer);
+  }, [timelinePlaying]);
 
   // Operational statistics across categories
   const stats = useMemo(() => {
@@ -342,6 +483,18 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
         >
           <Flame className="w-4 h-4 text-amber-400" />
           Novedades, Tránsito y Homicidios ({incidents.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('mapa_calor')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+            section === 'mapa_calor'
+              ? 'border-orange-500 text-white'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Activity className="w-4 h-4 text-orange-400" />
+          Mapa de Calor ({activeHeatmapIncidents.length})
         </button>
         <button
           type="button"
@@ -1466,6 +1619,279 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
             </div>
           )}
         </>
+      )}
+
+      {section === 'mapa_calor' && (
+        <div className="space-y-4">
+          {/* Temporal Density & Filter Controls */}
+          <div className="bg-[#111822] border border-slate-800 rounded-lg p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-bold text-white flex items-center gap-2">
+                  <Flame className="w-5 h-5 text-orange-400" />
+                  Mapa de Calor de Densidad Criminal en el Tiempo
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Visualiza zonas calientes ponderadas por severidad de incidentes, filtra por período o reproduce la evolución cronológica sobre el mapa táctico.
+                </p>
+              </div>
+              {onOpenHeatmapInMainMap && (
+                <button
+                  type="button"
+                  onClick={() => onOpenHeatmapInMainMap(heatmapTimeRange)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-orange-600 hover:bg-orange-500 text-white rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Abrir en Mapa Operativo
+                </button>
+              )}
+            </div>
+
+            {/* Row 1: Time Range, Category & Radius Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center bg-[#0B1117] border border-slate-800 rounded-md p-0.5 flex-wrap">
+                  {(['24h', '7d', '30d', '90d', 'all'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => {
+                        setHeatmapTimeRange(r);
+                        setTimelinePlaying(false);
+                        setTimelineProgress(100);
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                        heatmapTimeRange === r
+                          ? 'bg-orange-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {HEATMAP_TIME_RANGE_LABELS[r]}
+                    </button>
+                  ))}
+                </div>
+
+                <select
+                  aria-label="Filtrar categoría de incidentes en mapa de calor"
+                  value={heatmapCategory}
+                  onChange={(e) => {
+                    setHeatmapCategory(e.target.value as 'all' | IncidentCategoryGroup);
+                    setTimelinePlaying(false);
+                    setTimelineProgress(100);
+                  }}
+                  className="bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-orange-400 cursor-pointer"
+                >
+                  <option value="all">Todas las categorías</option>
+                  <option value="violento">Homicidios y Delitos Graves</option>
+                  <option value="vial">Seguridad Vial / Tránsito</option>
+                  <option value="orden_publico">Manifestaciones y Cierres</option>
+                  <option value="seguridad">Seguridad Ciudadana y Rural</option>
+                  <option value="ambiental">Delitos Ambientales</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="text-slate-400">Radio de calor:</span>
+                <div className="flex items-center bg-[#0B1117] border border-slate-800 rounded-md p-0.5">
+                  {(
+                    [
+                      { label: 'Compacto', val: 0.75 },
+                      { label: 'Normal', val: 1 },
+                      { label: 'Amplio', val: 1.4 },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setHeatmapRadiusScale(opt.val)}
+                      className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer ${
+                        heatmapRadiusScale === opt.val
+                          ? 'bg-[#1F2D40] text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Chronological Timeline Scrubber */}
+            <div className="bg-[#0B1117] border border-slate-800/90 rounded-md px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (timelinePlaying) {
+                      setTimelinePlaying(false);
+                    } else {
+                      if (timelineProgress >= 100) setTimelineProgress(10);
+                      setTimelinePlaying(true);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded cursor-pointer transition-colors ${
+                    timelinePlaying
+                      ? 'bg-orange-600 text-white'
+                      : 'bg-[#192332] hover:bg-[#233247] text-orange-300 border border-slate-700'
+                  }`}
+                >
+                  {timelinePlaying ? (
+                    <>
+                      <Pause className="w-3.5 h-3.5" />
+                      Pausar
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5" />
+                      Evolución
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimelinePlaying(false);
+                    setTimelineProgress(100);
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-white bg-[#192332] rounded cursor-pointer"
+                  title="Ver período completo"
+                  aria-label="Restablecer línea de tiempo"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex-1 flex items-center gap-3 min-w-0">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={timelineProgress}
+                  onChange={(e) => {
+                    setTimelinePlaying(false);
+                    setTimelineProgress(Number(e.target.value));
+                  }}
+                  aria-label="Línea de tiempo de densidad de incidentes"
+                  className="w-full accent-orange-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-slate-300 shrink-0">
+                <Clock className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                <span>
+                  {timelineCutoffMs
+                    ? new Date(timelineCutoffMs).toLocaleDateString('es-VE', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : 'Acumulado total'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-orange-950/80 border border-orange-500/40 text-orange-200 font-bold">
+                  {activeHeatmapIncidents.length} / {heatmapBaseIncidents.length}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Embedded TacticalMap with Heatmap Layer Active */}
+          <div className="h-[560px] rounded-lg overflow-hidden border border-slate-800 shadow-xl">
+            <TacticalMap
+              commissions={commissions}
+              zoneUnits={zoneUnits}
+              incidents={activeHeatmapIncidents}
+              patrolPoints={patrolPoints}
+              liveLocations={liveLocations}
+              gangZones={gangZones}
+              friendlyForces={friendlyForces}
+              currentUserUid={currentUserUid}
+              myLiveGpsActive={false}
+              selectedCommissionId={null}
+              patrolRadiusKm={5}
+              onChangePatrolRadiusKm={() => {}}
+              focusTarget={heatmapFocusTarget}
+              mapMode="inspect"
+              layers={crimeMapLayers}
+              onToggleLayer={(key) =>
+                setCrimeMapLayers((prev) => ({ ...prev, [key]: !prev[key] }))
+              }
+              onSelectCommission={() => {}}
+              onMapModeChange={() => {}}
+              onToggleMyLiveGps={() => {}}
+              onMapClickForIncident={() => {}}
+              onMapClickForPatrol={() => {}}
+              onMapClickForRelocate={() => {}}
+              canOperate={false}
+              canModerateIntelligence={false}
+              canConfigureStructure={false}
+              heatmapTimeRange={heatmapTimeRange}
+              onChangeHeatmapTimeRange={(r) => {
+                setHeatmapTimeRange(r);
+                setTimelinePlaying(false);
+                setTimelineProgress(100);
+              }}
+              heatmapCategoryFilter={heatmapCategory}
+              heatmapTimelineCutoffMs={timelineCutoffMs}
+              heatmapRadiusScale={heatmapRadiusScale}
+              hideHeatmapRangePills
+            />
+          </div>
+
+          {/* Top Hottest Municipalities in Selected Time Window */}
+          <div className="bg-[#111822] border border-slate-800 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-orange-300">
+                Focos de Mayor Densidad ({HEATMAP_TIME_RANGE_LABELS[heatmapTimeRange]})
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                Haz clic en un foco para acercar el mapa de calor
+              </span>
+            </div>
+            {heatmapHotspots.length === 0 ? (
+              <div className="text-xs text-slate-400 py-3 text-center">
+                No hay incidentes registrados en este rango de tiempo o categoría.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                {heatmapHotspots.map((spot, idx) => (
+                  <button
+                    key={spot.municipio}
+                    type="button"
+                    onClick={() =>
+                      setHeatmapFocusTarget({
+                        lat: spot.lat,
+                        lng: spot.lng,
+                        zoom: 13,
+                        seq: Date.now(),
+                      })
+                    }
+                    className="text-left bg-[#0B1117] hover:bg-[#151F2C] border border-slate-800 hover:border-orange-500/50 rounded-md p-3 transition-colors cursor-pointer space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[10px]">
+                      <span className="font-mono-tabular font-bold text-orange-400">
+                        #{idx + 1} FOCO
+                      </span>
+                      <MapPin className="w-3 h-3 text-slate-400" />
+                    </div>
+                    <div className="font-display text-base font-bold text-white truncate">
+                      {spot.municipio}
+                    </div>
+                    <div className="text-[11px] text-slate-300 font-mono-tabular">
+                      <strong className="text-white">{spot.count}</strong>{' '}
+                      {spot.count === 1 ? 'incidente' : 'incidentes'}
+                      {spot.critical > 0 && (
+                        <span className="text-red-400"> · {spot.critical} graves</span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Fullscreen Photo Lightbox */}

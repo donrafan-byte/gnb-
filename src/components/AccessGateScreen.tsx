@@ -12,9 +12,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
-  DESTACAMENTO_META,
   OFFICER_RANK_OPTIONS,
   PHONE_REGEX,
+  getDestacamentoMeta,
   type DestacamentoId,
   type OfficerProfile,
 } from '../types/operations';
@@ -255,9 +255,9 @@ export const AccessGateScreen: React.FC<AccessGateScreenProps> = ({
         <div className="px-5 sm:px-6 py-4 bg-[#0E151E] border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/ESCUDO_DCR23-1_11250c43.png"
+              src="/assets/escudo-czgnb23.png"
               alt="Escudo CZGNB-23 Trujillo"
-              className="w-11 h-11 object-contain shrink-0"
+              className="w-11 h-11 object-contain shrink-0 drop-shadow"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -469,9 +469,9 @@ export const AccessGateScreen: React.FC<AccessGateScreenProps> = ({
                     }}
                     className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
                   >
-                    {(['CZGNB-23', 'D-231', 'DCR-23-1', 'DESUR-23'] as const).map((id) => (
+                    {(['CZGNB-23', 'D-231', 'DCR-23-1', 'DESUR-23', 'UESV-23'] as const).map((id) => (
                       <option key={id} value={id}>
-                        {DESTACAMENTO_META[id].shortLabel}
+                        {getDestacamentoMeta(id).shortLabel}
                       </option>
                     ))}
                   </select>

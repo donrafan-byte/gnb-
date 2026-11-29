@@ -5,9 +5,28 @@ export type SeedZoneUnit = Omit<ZoneUnit, 'id' | 'ownerId' | 'createdAt' | 'upda
 /**
  * Estructura orgánica oficial del Comando de Zona Nro. 23 de la Guardia Nacional Bolivariana
  * (CZGNB-23) — Estado Trujillo, Venezuela.
- * Incluye Sede Principal + 3 Destacamentos (D-231, DCR 23-1, DESUR-23), sus 10 Compañías
- * y 29 Puestos / Puntos de Atención al Ciudadano (PAC) georreferenciados.
+ * Incluye Sede Principal + 4 unidades nivel Destacamento (D-231, DCR 23-1, DESUR-23 y
+ * Unidad Especial de Seguridad Vial UESV-23), sus Compañías y Puestos / PAC georreferenciados.
  */
+export const UESV_DESTACAMENTO_UNIT: SeedZoneUnit = {
+  codigo: 'UESV-23-HQ',
+  nombre: 'Unidad Especial de Seguridad Vial',
+  nivel: 'destacamento',
+  destacamento: 'UESV-23',
+  compania: 'Plana Mayor — Unidad Especial de Seguridad Vial',
+  municipio: 'Pampanito',
+  sector: 'Autopista Eje Vial Valera–Trujillo — Pampanito',
+  modalidad: 'terrestre',
+  comandante: 'Comandante de la Unidad Especial de Seguridad Vial',
+  telefono: '+58 272-6722323',
+  frecuenciaRadio: 'VHF 154.775 MHz — Red Seguridad Vial',
+  efectivosGuardia: 36,
+  estadoOperativo: 'operativo',
+  lat: 9.4068,
+  lng: -70.4995,
+  notas: 'Unidad táctica nivel Destacamento especializada en seguridad vial, control de Troncal 001 (Panamericana), Troncal 007, Eje Vial y prevención de siniestros viales.',
+};
+
 export const INITIAL_ZONE_UNITS: SeedZoneUnit[] = [
   // =========================================================================
   // COMANDO DE ZONA NRO. 23 (SEDE PRINCIPAL — VALERA)
@@ -28,7 +47,7 @@ export const INITIAL_ZONE_UNITS: SeedZoneUnit[] = [
     estadoOperativo: 'operativo',
     lat: 9.3368,
     lng: -70.6062,
-    notas: 'Puesto de Comando Principal del Estado Trujillo. Dirección operativa de D-231, DCR 23-1 y DESUR-23.',
+    notas: 'Puesto de Comando Principal del Estado Trujillo. Dirección operativa de D-231, DCR 23-1, DESUR-23 y Unidad Especial de Seguridad Vial (UESV-23).',
   },
 
   // =========================================================================
@@ -815,6 +834,11 @@ export const INITIAL_ZONE_UNITS: SeedZoneUnit[] = [
     lng: -70.4535,
     notas: 'Control de acceso a Trujillo Capital desde el Eje Vial y monitoreo de cierres viales.',
   },
+
+  // =========================================================================
+  // UNIDAD ESPECIAL DE SEGURIDAD VIAL (UESV-23 — NIVEL DESTACAMENTO)
+  // =========================================================================
+  UESV_DESTACAMENTO_UNIT,
 ];
 
 export function getCompaniasForDestacamento<

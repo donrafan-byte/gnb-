@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { ShieldCheck, UserCheck, AlertCircle, X } from 'lucide-react';
 import {
-  DESTACAMENTO_META,
   OFFICER_RANK_OPTIONS,
   PHONE_REGEX,
+  getDestacamentoMeta,
   type DestacamentoId,
   type OfficerProfile,
 } from '../types/operations';
@@ -33,7 +33,7 @@ interface OfficerRegistrationModalProps {
   onSave: (payload: OfficerRegistrationPayload) => Promise<void>;
 }
 
-const DESTACAMENTO_OPTIONS: DestacamentoId[] = ['CZGNB-23', 'D-231', 'DCR-23-1', 'DESUR-23'];
+const DESTACAMENTO_OPTIONS: DestacamentoId[] = ['CZGNB-23', 'D-231', 'DCR-23-1', 'DESUR-23', 'UESV-23'];
 
 export const OfficerRegistrationModal: React.FC<OfficerRegistrationModalProps> = ({
   email,
@@ -126,9 +126,9 @@ export const OfficerRegistrationModal: React.FC<OfficerRegistrationModalProps> =
         <div className="px-5 py-4 bg-[#0E151E] border-b border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/ESCUDO_DCR23-1_11250c43.png"
+              src="/assets/escudo-czgnb23.png"
               alt="Escudo CZGNB-23 Trujillo"
-              className="w-10 h-10 object-contain shrink-0"
+              className="w-10 h-10 object-contain shrink-0 drop-shadow"
             />
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold text-white leading-tight">
@@ -257,7 +257,7 @@ export const OfficerRegistrationModal: React.FC<OfficerRegistrationModalProps> =
                 >
                   {DESTACAMENTO_OPTIONS.map((id) => (
                     <option key={id} value={id}>
-                      {DESTACAMENTO_META[id].shortLabel} — {DESTACAMENTO_META[id].municipioSede}
+                      {getDestacamentoMeta(id).shortLabel} — {getDestacamentoMeta(id).municipioSede}
                     </option>
                   ))}
                 </select>

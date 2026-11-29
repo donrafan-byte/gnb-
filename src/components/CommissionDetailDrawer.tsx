@@ -2,14 +2,19 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Anchor,
+  BadgeCheck,
   Check,
+  ClipboardCheck,
+  Clock,
   Copy,
   Crosshair,
   Edit3,
+  FileText,
   Flame,
   Navigation,
   Phone,
   Radio,
+  Route,
   Share2,
   Shield,
   Skull,
@@ -19,10 +24,12 @@ import {
 import {
   AGENCY_SHORT_LABELS,
   AGENCY_STYLES,
+  COMMISSION_OUTCOME_LABELS,
+  COMMISSION_OUTCOME_STYLES,
   COMMISSION_STATUS_LABELS,
-  DESTACAMENTO_META,
   INCIDENT_SEVERITY_LABELS,
   INCIDENT_TYPE_LABELS,
+  getDestacamentoMeta,
   type Commission,
   type FriendlyForce,
   type GangZone,
@@ -39,6 +46,10 @@ import {
   findNearestCuadrante,
   getCuadranteByCode,
 } from '../data/trujilloCuadrantes';
+import {
+  computeTrailDistanceKm,
+  type CommissionInactivityInfo,
+} from '../hooks/useCommissionInactivity';
 
 interface CommissionDetailDrawerProps {
   commission: Commission | null;
@@ -49,10 +60,15 @@ interface CommissionDetailDrawerProps {
   liveGpsCommissionId: string | null;
   patrolRadiusKm: number;
   canOperate?: boolean;
+  canFinalize?: boolean;
+  canGiveVistoBueno?: boolean;
+  inactivityInfo?: CommissionInactivityInfo | null;
   onToggleLiveGps: (commissionId: string) => void;
   onStartRelocate: () => void;
   onMarkIncidentHere: (coords: { lat: number; lng: number }, commissionId: string) => void;
   onOpenSupportModal: (commission: Commission) => void;
+  onFinalizeCommission: (commission: Commission) => void;
+  onGiveVistoBueno?: (commission: Commission) => void;
   onEditCommission: (commission: Commission) => void;
   onShareCommission: (commission: Commission) => void;
   onFocusCoords: (lat: number, lng: number, zoom?: number) => void;
@@ -67,10 +83,15 @@ export const CommissionDetailDrawer: React.FC<CommissionDetailDrawerProps> = ({
   liveGpsCommissionId,
   patrolRadiusKm,
   canOperate = true,
+  canFinalize = false,
+  canGiveVistoBueno = false,
+  inactivityInfo = null,
   onToggleLiveGps,
   onStartRelocate,
   onMarkIncidentHere,
   onOpenSupportModal,
+  onFinalizeCommission,
+  onGiveVistoBueno,
   onEditCommission,
   onShareCommission,
   onFocusCoords,
@@ -136,10 +157,10 @@ export const CommissionDetailDrawer: React.FC<CommissionDetailDrawerProps> = ({
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
               <span
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                  DESTACAMENTO_META[commission.destacamento || 'DCR-23-1'].badgeClass
+                  getDestacamentoMeta(commission.destacamento, 'DCR-23-1').badgeClass
                 }`}
               >
-                {DESTACAMENTO_META[commission.destacamento || 'DCR-23-1'].shortLabel}
+                {getDestacamentoMeta(commission.destacamento, 'DCR-23-1').shortLabel}
               </span>
               <span className="font-mono-tabular font-semibold text-slate-200">
                 {commission.codigo}
@@ -181,8 +202,8 @@ export const CommissionDetailDrawer: React.FC<CommissionDetailDrawerProps> = ({
               type="button"
               onClick={() => onShareCommission(commission)}
               className="p-2 text-sky-300 hover:text-white bg-[#192332] hover:bg-[#233247] rounded transition-colors cursor-pointer shrink-0"
-              title="Compartir parte operativo"
-              aria-label="Compartir parte operativo"
+              title="Generar reporte resumido (WhatsApp, Telegram o descargar)"
+              aria-label="Generar reporte resumido"
             >
               <Share2 className="w-4 h-4" />
             </button>
@@ -225,6 +246,23 @@ export const CommissionDetailDrawer: React.FC<CommissionDetailDrawerProps> = ({
             >
               Centrar mapa en sector asignado
             </button>
+          </div>
+        )}
+
+        {/* Inactivity / Overdue Commission Alert */}
+        {inactivityInfo && (
+          <div
+            className={`rounded-md p-2.5 border flex items-center justify-between gap-2 text-[11px] ${
+              inactivityInfo.severity === 'critical'
+                ? 'bg-red-950/50 border-red-500/60 text-red-200'
+                : 'bg-amber-950/50 border-amber-500/60 text-amber-200'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              {inactivityInfo.label}
+            </span>
+            <span className="text-[10px] opacity-80 shrink-0">Verificar contacto</span>
           </div>
         )}
 
@@ -325,6 +363,129 @@ export const CommissionDetailDrawer: React.FC<CommissionDetailDrawerProps> = ({
               <Flame className="w-3.5 h-3.5 shrink-0" />
               Novedad Aquí
             </button>
+          </div>
+        )}
+
+        {/* Finalized Outcome Summary Card */}
+        {commission.estado === 'finalizada' && (
+          <div className="bg-emerald-950/30 border border-emerald-500/40 rounded-md p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                Comisión Finalizada
+              </span>
+              {commission.resultadoCategoria && (
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                    COMMISSION_OUTCOME_STYLES[commission.resultadoCategoria]
+                  }`}
+                >
+                  {COMMISSION_OUTCOME_LABELS[commission.resultadoCategoria]}
+                </span>
+              )}
+            </div>
+            {commission.resultadoResumen && (
+              <p className="text-xs text-slate-200 leading-relaxed">
+                {commission.resultadoResumen}
+              </p>
+            )}
+            {((commission.detenidosCount ?? 0) > 0 || commission.incautacionesResumen) && (
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {(commission.detenidosCount ?? 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-red-950/70 border border-red-500/40 text-red-200 font-semibold">
+                    Detenidos: {commission.detenidosCount}
+                  </span>
+                )}
+                {commission.incautacionesResumen && (
+                  <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/40 text-amber-200">
+                    Incautaciones: {commission.incautacionesResumen}
+                  </span>
+                )}
+              </div>
+            )}
+            {commission.armamentoRetornadoConforme !== undefined && (
+              <div
+                className={`text-[11px] rounded px-2 py-1 border ${
+                  commission.armamentoRetornadoConforme
+                    ? 'bg-emerald-950/60 border-emerald-500/30 text-emerald-200'
+                    : 'bg-red-950/60 border-red-500/40 text-red-200'
+                }`}
+              >
+                {commission.armamentoRetornadoConforme
+                  ? 'Armamento, munición y unidad retornados conforme.'
+                  : `Novedad en retorno: ${commission.novedadArmamentoRetorno || 'Ver detalle'}`}
+              </div>
+            )}
+            <div className="text-[10px] text-slate-400 font-mono-tabular flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-emerald-500/20">
+              <span>
+                Cierre: {commission.finalizadaPor || `${commission.jefeGrado} ${commission.jefeNombre}`}
+              </span>
+              {commission.finalizadaAt?.toDate && (
+                <span>
+                  {commission.finalizadaAt.toDate().toLocaleString('es-VE', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false,
+                  })}
+                </span>
+              )}
+            </div>
+            {commission.vistoBuenoPor ? (
+              <div className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 font-semibold pt-1">
+                <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Visto Bueno: {commission.vistoBuenoPor}
+                </span>
+              </div>
+            ) : (
+              canGiveVistoBueno &&
+              onGiveVistoBueno && (
+                <button
+                  type="button"
+                  onClick={() => onGiveVistoBueno(commission)}
+                  className="w-full mt-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-600 text-white rounded cursor-pointer transition-colors"
+                >
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  Dar Visto Bueno (Recibido Conforme)
+                </button>
+              )
+            )}
+          </div>
+        )}
+
+        {/* Finalize Action Button for Commission Chief / Supervisor */}
+        {canFinalize && commission.estado !== 'finalizada' && (
+          <button
+            type="button"
+            onClick={() => onFinalizeCommission(commission)}
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-md bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/40 text-white transition-colors cursor-pointer"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+            Finalizar Comisión con Resultado
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onShareCommission(commission)}
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-md bg-[#14364F]/80 hover:bg-[#1B496B] border border-sky-500/40 text-sky-100 transition-colors cursor-pointer"
+        >
+          <FileText className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+          Reporte WhatsApp / Telegram · Descargar
+        </button>
+
+        {commission.gpsTrail && commission.gpsTrail.length >= 2 && (
+          <div className="bg-[#0B1117] border border-slate-800 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-sky-200">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Route className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              Traza GPS: {commission.gpsTrail.length} pts
+            </span>
+            <span className="font-mono-tabular text-sky-300 font-semibold">
+              {computeTrailDistanceKm(commission.gpsTrail).toFixed(2)} km
+            </span>
           </div>
         )}
 

@@ -17,10 +17,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import {
-  DESTACAMENTO_META,
   OPERATIONAL_DESTACAMENTOS,
   ZONE_UNIT_LEVEL_LABELS,
   ZONE_UNIT_STATUS_LABELS,
+  getDestacamentoMeta,
   type Commission,
   type DestacamentoId,
   type Incident,
@@ -134,6 +134,14 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
         openIncidents: 0,
         alertUnits: 0,
       },
+      'UESV-23': {
+        companiasCount: 0,
+        puestosCount: 0,
+        efectivosGuardia: 0,
+        activeComms: 0,
+        openIncidents: 0,
+        alertUnits: 0,
+      },
     };
 
     for (const u of zoneUnits) {
@@ -205,7 +213,7 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
   const groupedByDestAndCompania = useMemo(() => {
     const destOrder: DestacamentoId[] =
       selectedDestacamento === 'ALL'
-        ? ['D-231', 'DCR-23-1', 'DESUR-23', 'CZGNB-23']
+        ? ['D-231', 'DCR-23-1', 'DESUR-23', 'UESV-23', 'CZGNB-23']
         : [selectedDestacamento];
 
     return destOrder
@@ -240,7 +248,7 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
 
         return {
           destId,
-          meta: DESTACAMENTO_META[destId],
+          meta: getDestacamentoMeta(destId),
           hqUnits,
           companiaGroups,
         };
@@ -282,9 +290,10 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
               Comando de Zona Nro. 23 (CZGNB-23) — Estado Trujillo
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 max-w-3xl">
-              Estructura orgánica integrada de los 3 Destacamentos (<strong className="text-emerald-300">D-231</strong>,{' '}
-              <strong className="text-sky-300">DCR 23-1</strong> y{' '}
-              <strong className="text-amber-300">DESUR-23</strong>), sus Compañías y Puestos / PACs georreferenciados
+              Estructura orgánica integrada de las 4 unidades nivel Destacamento (<strong className="text-emerald-300">D-231</strong>,{' '}
+              <strong className="text-sky-300">DCR 23-1</strong>,{' '}
+              <strong className="text-amber-300">DESUR-23</strong> y{' '}
+              <strong className="text-cyan-300">UESV-23</strong>), sus Compañías y Puestos / PACs georreferenciados
               y sincronizados en tiempo real para todos los efectivos autorizados.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-300">
@@ -397,10 +406,10 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
         </div>
       </div>
 
-      {/* 3 Destacamentos Command Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+      {/* 4 Destacamentos Command Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {OPERATIONAL_DESTACAMENTOS.map((destId) => {
-          const meta = DESTACAMENTO_META[destId];
+          const meta = getDestacamentoMeta(destId);
           const stat = summaryByDest[destId];
           const isSelected = selectedDestacamento === destId;
 
@@ -525,7 +534,7 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {(['ALL', 'D-231', 'DCR-23-1', 'DESUR-23', 'CZGNB-23'] as const).map((dest) => (
+          {(['ALL', 'D-231', 'DCR-23-1', 'DESUR-23', 'UESV-23', 'CZGNB-23'] as const).map((dest) => (
             <button
               key={dest}
               type="button"
@@ -536,7 +545,7 @@ export const ZoneUnitsView: React.FC<ZoneUnitsViewProps> = ({
                   : 'bg-[#0B1117] border-slate-700 text-slate-300 hover:text-white'
               }`}
             >
-              {dest === 'ALL' ? 'Todos (CZ-23)' : DESTACAMENTO_META[dest].shortLabel}
+              {dest === 'ALL' ? 'Todos (CZ-23)' : getDestacamentoMeta(dest).shortLabel}
             </button>
           ))}
         </div>

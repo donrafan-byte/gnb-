@@ -1,14 +1,23 @@
-import React, { useState } from 'react';
-import { Edit3, MapPin, Phone, Plus, Shield, Skull, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Edit3, MapPin, Phone, Plus, Shield, Skull, Trash2, X } from 'lucide-react';
 import {
+  AGENCY_GROUP_ORDER,
+  AGENCY_GROUP_SHORT_LABELS,
   AGENCY_LABELS,
   AGENCY_SHORT_LABELS,
   AGENCY_STYLES,
+  getFriendlyAgencyGroup,
   type FriendlyAgency,
+  type FriendlyAgencyGroup,
   type FriendlyForce,
   type GangZone,
 } from '../types/operations';
 import { formatCoords, sanitizePhoneForTel } from '../lib/geo';
+import { TRUJILLO_MUNICIPALITY_BOUNDARIES } from '../data/trujilloBoundaries';
+import {
+  IntelligenceStatsPanel,
+  resolveTrujilloMunicipality,
+} from './IntelligenceStatsPanel';
 
 interface IntelligenceViewProps {
   gangZones: GangZone[];
@@ -47,12 +56,46 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   onDeleteFriendlyForce,
   onLocateCoords,
 }) => {
+  const [groupFilter, setGroupFilter] = useState<'all' | FriendlyAgencyGroup>('all');
   const [agencyFilter, setAgencyFilter] = useState<'all' | FriendlyAgency>('all');
+  const [selectedMunicipalityId, setSelectedMunicipalityId] = useState<string | null>(null);
 
-  const filteredForces =
-    agencyFilter === 'all'
-      ? friendlyForces
-      : friendlyForces.filter((f) => f.organismo === agencyFilter);
+  const selectedMunicipality = useMemo(
+    () =>
+      selectedMunicipalityId
+        ? TRUJILLO_MUNICIPALITY_BOUNDARIES.find((m) => m.id === selectedMunicipalityId) ?? null
+        : null,
+    [selectedMunicipalityId]
+  );
+
+  const filteredGangs = useMemo(() => {
+    if (!selectedMunicipalityId) return gangZones;
+    return gangZones.filter(
+      (z) => resolveTrujilloMunicipality(z.sector, z.lat, z.lng).id === selectedMunicipalityId
+    );
+  }, [gangZones, selectedMunicipalityId]);
+
+  const visibleAgencyKeys = useMemo(() => {
+    const all = Object.keys(AGENCY_SHORT_LABELS) as FriendlyAgency[];
+    if (groupFilter === 'all') return all;
+    return all.filter((k) => getFriendlyAgencyGroup(k) === groupFilter);
+  }, [groupFilter]);
+
+  const filteredForces = useMemo(() => {
+    return friendlyForces.filter((f) => {
+      if (groupFilter !== 'all' && getFriendlyAgencyGroup(f.organismo) !== groupFilter) {
+        return false;
+      }
+      if (agencyFilter !== 'all' && f.organismo !== agencyFilter) return false;
+      if (
+        selectedMunicipalityId &&
+        resolveTrujilloMunicipality(f.sector, f.lat, f.lng).id !== selectedMunicipalityId
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [friendlyForces, groupFilter, agencyFilter, selectedMunicipalityId]);
 
   return (
     <div className="max-w-[1440px] mx-auto p-6 space-y-8">
@@ -65,13 +108,38 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         </p>
       </div>
 
+      {/* Statistical Summary Panel (Recharts) */}
+      <IntelligenceStatsPanel
+        gangZones={gangZones}
+        friendlyForces={friendlyForces}
+        selectedMunicipalityId={selectedMunicipalityId}
+        onSelectMunicipality={setSelectedMunicipalityId}
+      />
+
+      {selectedMunicipality && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-md bg-emerald-950/50 border border-emerald-500/45 text-xs text-emerald-100">
+          <span>
+            Filtrando listados por <strong className="text-white">Municipio {selectedMunicipality.nombre}</strong> ({filteredGangs.length} GEDOs · {filteredForces.length} fuerzas aliadas).
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedMunicipalityId(null)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-900/70 hover:bg-emerald-800 text-emerald-100 font-semibold cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+            Ver todo el Estado
+          </button>
+        </div>
+      )}
+
       {/* Section 1: Bandas Criminales (GEDO) */}
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-bold text-amber-300 flex items-center gap-2">
               <Skull className="w-5 h-5" />
-              Bandas Criminales / GEDO en la Zona ({gangZones.length})
+              Bandas Criminales / GEDO en la Zona ({filteredGangs.length}
+              {selectedMunicipality ? ` de ${gangZones.length}` : ''})
             </h2>
             <p className="text-xs text-slate-400">
               Todas las bandas (GEDO) registradas por el Comando o por usuarios autorizados son visibles para todo el personal y activan alertas automáticas en el mapa.
@@ -89,8 +157,13 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           )}
         </div>
 
+        {filteredGangs.length === 0 ? (
+          <div className="bg-[#111822] border border-slate-800 rounded-md p-6 text-center text-xs text-slate-400">
+            No hay zonas de bandas (GEDO) registradas en el municipio seleccionado.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {gangZones.map((zone) => {
+          {filteredGangs.map((zone) => {
             const isOwner = Boolean(currentUserUid && zone.ownerId === currentUserUid);
             const canEditItem = canAdd && (canEditAll || isOwner);
             const canDeleteItem = canDeleteAll || (canDeleteOwn && isOwner);
@@ -214,18 +287,23 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             );
           })}
         </div>
+        )}
       </section>
 
-      {/* Section 2: Fuerzas Amigas (PNB, CICPC, Estadal, Municipal, CONAS, GNB, Guardacostas) */}
+      {/* Section 2: Organismos de Seguridad Ciudadana, FANB, Emergencias, Salud y Gobierno */}
       <section className="space-y-4 pt-4 border-t border-slate-800">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-bold text-sky-300 flex items-center gap-2">
               <Shield className="w-5 h-5" />
-              Fuerzas Amigas y Organismos de Apoyo ({friendlyForces.length})
+              Organismos de Seguridad, FANB, Salud y Gobierno ({filteredForces.length}
+              {selectedMunicipality || groupFilter !== 'all' || agencyFilter !== 'all'
+                ? ` de ${friendlyForces.length}`
+                : ''}
+              )
             </h2>
             <p className="text-xs text-slate-400">
-              PNB, CICPC, Policía Estadal (CPET), Policía Municipal, CONAS, GNB y Guardacostas visibles para todos los usuarios autorizados en tiempo real.
+              CICPC, PNB, CPET, Policía Municipal, SEBIN, DGCIM, SIPET, CONAS, ZODI-23, Ejército, Protección Civil, Bomberos, Hospitales, Centros de Salud, Gobernación y Alcaldías del Estado Trujillo.
             </p>
           </div>
           {canAdd && (
@@ -235,22 +313,64 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white rounded-md cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
-              Registrar Fuerza Amiga
+              Registrar Organismo
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 bg-[#111822] border border-slate-800 rounded-md p-1 w-fit">
+        {/* Category Group Filter Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setGroupFilter('all');
+              setAgencyFilter('all');
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md border cursor-pointer transition-colors ${
+              groupFilter === 'all'
+                ? 'bg-sky-700/90 border-sky-400/70 text-white'
+                : 'bg-[#111822] border-slate-800 text-slate-300 hover:text-white hover:bg-[#192332]'
+            }`}
+          >
+            Todos los Sectores ({friendlyForces.length})
+          </button>
+          {AGENCY_GROUP_ORDER.map((grp) => {
+            const count = friendlyForces.filter(
+              (f) => getFriendlyAgencyGroup(f.organismo) === grp
+            ).length;
+            const active = groupFilter === grp;
+            return (
+              <button
+                key={grp}
+                type="button"
+                onClick={() => {
+                  setGroupFilter(grp);
+                  setAgencyFilter('all');
+                }}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md border cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-emerald-700/90 border-emerald-400/70 text-white'
+                    : 'bg-[#111822] border-slate-800 text-slate-300 hover:text-white hover:bg-[#192332]'
+                }`}
+              >
+                {AGENCY_GROUP_SHORT_LABELS[grp]} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Specific Agency Filter */}
+        <div className="flex flex-wrap items-center gap-1 bg-[#111822] border border-slate-800 rounded-md p-1">
           <button
             type="button"
             onClick={() => setAgencyFilter('all')}
-            className={`px-3 py-1.5 text-xs font-medium rounded cursor-pointer ${
+            className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
               agencyFilter === 'all' ? 'bg-[#1F2D40] text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             Todos
           </button>
-          {(Object.keys(AGENCY_SHORT_LABELS) as FriendlyAgency[]).map((key) => {
+          {visibleAgencyKeys.map((key) => {
             const style = AGENCY_STYLES[key];
             const active = agencyFilter === key;
             return (
@@ -258,7 +378,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 key={key}
                 type="button"
                 onClick={() => setAgencyFilter(key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
                   active
                     ? style.badge
                     : 'text-slate-300 hover:text-white hover:bg-[#192332]'
@@ -271,6 +391,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           })}
         </div>
 
+        {filteredForces.length === 0 ? (
+          <div className="bg-[#111822] border border-slate-800 rounded-md p-6 text-center text-xs text-slate-400">
+            No hay fuerzas aliadas que coincidan con el filtro seleccionado.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredForces.map((force) => {
             const style = AGENCY_STYLES[force.organismo];
@@ -364,6 +489,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             );
           })}
         </div>
+        )}
       </section>
     </div>
   );

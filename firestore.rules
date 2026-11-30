@@ -338,7 +338,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'titulo', 'tipo', 'severidad', 'modalidad',
-          'sector', 'municipio', 'cuadrantePaz', 'destacamento', 'compania', 'puesto',
+          'sector', 'municipio', 'parroquia', 'cuadrantePaz', 'destacamento', 'compania', 'puesto',
           'descripcion', 'commissionId',
           'reportadoPor', 'lat', 'lng', 'estado',
           'fallecidos', 'lesionados', 'vehiculosInvolucrados',
@@ -360,6 +360,7 @@ service cloud.firestore {
         && data.modalidad in ['terrestre', 'lacustre']
         && data.sector is string && data.sector.size() >= 2 && data.sector.size() <= 100
         && data.municipio is string && data.municipio.size() >= 2 && data.municipio.size() <= 80
+        && (!('parroquia' in data) || (data.parroquia is string && data.parroquia.size() <= 80))
         && (!('cuadrantePaz' in data) || (data.cuadrantePaz is string && data.cuadrantePaz.size() <= 40))
         && (!('destacamento' in data) || isValidDestacamento(data.destacamento))
         && (!('compania' in data) || (data.compania is string && data.compania.size() <= 100))
@@ -1008,7 +1009,7 @@ service cloud.firestore {
               || incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'pasoHabilitado', 'updatedAt'])
               // Action 2: Full Incident Edit
               || incoming().diff(existing()).affectedKeys().hasOnly([
-                'titulo', 'tipo', 'severidad', 'modalidad', 'sector', 'municipio', 'cuadrantePaz',
+                'titulo', 'tipo', 'severidad', 'modalidad', 'sector', 'municipio', 'parroquia', 'cuadrantePaz',
                 'destacamento', 'compania', 'puesto',
                 'descripcion', 'commissionId', 'reportadoPor', 'lat', 'lng', 'estado',
                 'fallecidos', 'lesionados', 'vehiculosInvolucrados',

@@ -5,6 +5,7 @@ import {
   ChevronUp,
   MapPin,
   Megaphone,
+  Send,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ interface PublicOrderAlertBannerProps {
   canOperate?: boolean;
   onLocate: (incident: Incident) => void;
   onMarkRoadCleared: (incident: Incident) => Promise<void>;
+  onOpenTelegramReport?: (incident: Incident) => void;
 }
 
 export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
@@ -26,6 +28,7 @@ export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
   canOperate = true,
   onLocate,
   onMarkRoadCleared,
+  onOpenTelegramReport,
 }) => {
   const [expanded, setExpanded] = useState(false);
 
@@ -84,12 +87,23 @@ export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
             <MapPin className="w-3.5 h-3.5" />
             Ubicar
           </button>
+          {onOpenTelegramReport && (
+            <button
+              type="button"
+              onClick={() => onOpenTelegramReport(primary)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#1D74B8] hover:bg-[#2388D6] text-white rounded cursor-pointer"
+              title="Generar y enviar reporte oficial por Telegram en 1 toque"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Telegram
+            </button>
+          )}
           {canOperate && (
             <button
               type="button"
               onClick={() => void onMarkRoadCleared(primary)}
               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-600 text-white rounded cursor-pointer"
-              title="Marcar manifestación atendida y vía despejada"
+              title="Marcar manifestación atendida, vía despejada y preparar reporte *FINALIZO*"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               Vía Despejada
@@ -154,6 +168,16 @@ export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
                 >
                   Mapa
                 </button>
+                {onOpenTelegramReport && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTelegramReport(inc)}
+                    className="inline-flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-semibold bg-[#1D74B8] hover:bg-[#2388D6] text-white rounded cursor-pointer"
+                  >
+                    <Send className="w-2.5 h-2.5" />
+                    Telegram
+                  </button>
+                )}
                 {canOperate && (
                   <button
                     type="button"

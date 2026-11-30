@@ -36,6 +36,7 @@ import {
   Radio,
   Route as RouteIcon,
   Search,
+  Send,
   Shield,
   Skull,
   Star,
@@ -165,6 +166,7 @@ interface TacticalMapProps {
   onStartRelocateZoneUnit?: (unit: ZoneUnit) => void;
   onDeleteZoneUnit?: (unit: ZoneUnit) => void;
   onDeployCommissionAtUnit?: (unit: ZoneUnit) => void;
+  onOpenPublicOrderReport?: (incident: Incident) => void;
   canOperate?: boolean;
   canModerateIntelligence?: boolean;
   canConfigureStructure?: boolean;
@@ -610,6 +612,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onStartRelocateZoneUnit,
   onDeleteZoneUnit,
   onDeployCommissionAtUnit,
+  onOpenPublicOrderReport,
   canOperate = true,
   canModerateIntelligence = false,
   canConfigureStructure = true,
@@ -2355,11 +2358,22 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                         <div className="text-slate-700">{inc.descripcion}</div>
                         <div className="text-slate-500">
                           {inc.sector} · {inc.municipio}
+                          {inc.parroquia ? ` · Pq. ${inc.parroquia}` : ''}
                           {qObj ? ` · ${qObj.codigo}` : ''}
                         </div>
                         <div className="font-mono text-[10px] text-slate-600">
                           {formatCoords(inc.lat, inc.lng)}
                         </div>
+                        {isPublicOrder && onOpenPublicOrderReport && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPublicOrderReport(inc)}
+                            className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-[#1D74B8] hover:bg-[#2388D6] text-white rounded cursor-pointer transition-colors"
+                          >
+                            <Send className="w-3 h-3" />
+                            Reporte Oficial Telegram ({inc.estado === 'cerrada' ? '*FINALIZO*' : '*EN PROCESO*'})
+                          </button>
+                        )}
                         {inc.fotoDataUrl && (
                           <button
                             type="button"

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Database,
   Download,
   FileBarChart2,
   FileCheck2,
@@ -86,6 +87,7 @@ interface CommandDashboardViewProps {
   onCreateShiftHandover: (payload: ShiftHandoverCreatePayload) => Promise<void>;
   onReceiveShiftHandover: (handover: ShiftHandover) => Promise<void>;
   onExportFullBackup?: () => void;
+  onRunDataAudit?: () => void;
   onLocateCoords?: (lat: number, lng: number, zoom?: number) => void;
 }
 
@@ -125,6 +127,7 @@ export const CommandDashboardView: React.FC<CommandDashboardViewProps> = ({
   onCreateShiftHandover,
   onReceiveShiftHandover,
   onExportFullBackup,
+  onRunDataAudit,
   onLocateCoords,
 }) => {
   const [presentationMode, setPresentationMode] = useState(false);
@@ -455,6 +458,18 @@ export const CommandDashboardView: React.FC<CommandDashboardViewProps> = ({
             >
               <Download className="w-3.5 h-3.5 text-sky-400" />
               Respaldo JSON
+            </button>
+          )}
+
+          {isCommandAdmin && onRunDataAudit && !presentationMode && (
+            <button
+              type="button"
+              onClick={onRunDataAudit}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-amber-950/80 hover:bg-amber-900/90 border border-amber-500/60 text-amber-200 rounded-md cursor-pointer"
+              title="Ejecutar auditoría de datos para detectar comisiones huérfanas y ubicaciones en vivo sin comisión activa"
+            >
+              <Database className="w-3.5 h-3.5 text-amber-300" />
+              Auditoría de Datos
             </button>
           )}
 

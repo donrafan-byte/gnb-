@@ -119,6 +119,8 @@ import {
 import { AuthGate } from './components/AuthGate';
 import { EmergencyBanner } from './components/EmergencyBanner';
 import { PublicOrderAlertBanner } from './components/PublicOrderAlertBanner';
+import { PublicOrderReportModal } from './components/PublicOrderReportModal';
+import type { PublicOrderReportPhase } from './lib/publicOrderReport';
 import {
   TacticalMap,
   type MapLayerVisibility,
@@ -206,6 +208,12 @@ import {
   maskSecretCode,
   normalizeSecretCode,
 } from './lib/accessCrypto';
+import {
+  runDataIntegrityAudit,
+  type DataAuditReport,
+  type OrphanLiveLocationFinding,
+} from './lib/dataAudit';
+import { DataAuditModal } from './components/DataAuditModal';
 
 type AppTab =
   | 'mapa'
@@ -293,6 +301,9 @@ export default function App() {
     initialTab: UserSettingsTab;
   }>({ open: false, initialTab: 'notificaciones' });
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [dataAuditModalOpen, setDataAuditModalOpen] = useState(false);
+  const [dataAuditRunning, setDataAuditRunning] = useState(false);
+  const [dataAuditReport, setDataAuditReport] = useState<DataAuditReport | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
   const sessionLoggedUidRef = useRef<string | null>(null);
   const seededKeyRef = useRef<string | null>(null);
@@ -381,6 +392,10 @@ export default function App() {
   const [supportModalCommission, setSupportModalCommission] = useState<Commission | null>(null);
   const [finalizeModalCommission, setFinalizeModalCommission] = useState<Commission | null>(null);
   const [shareCommission, setShareCommission] = useState<Commission | null>(null);
+  const [publicOrderReportModal, setPublicOrderReportModal] = useState<{
+    incident: Incident;
+    phase: PublicOrderReportPhase;
+  } | null>(null);
   const [dailyReportOpen, setDailyReportOpen] = useState(false);
   const [gangModal, setGangModal] = useState<{
     open: boolean;
@@ -512,6 +527,8 @@ export default function App() {
   useEffect(() => {
     if (!isCommandAdmin) {
       setAuditModalOpen(false);
+      setDataAuditModalOpen(false);
+      setDataAuditReport(null);
     }
   }, [isCommandAdmin]);
 
@@ -2484,6 +2501,16 @@ export default function App() {
       setMapMode('inspect');
       setFocusTarget({ lat: payload.lat, lng: payload.lng, zoom: 13, seq: Date.now() });
       showNotice(`Novedad "${payload.titulo}" registrada y georreferenciada.`);
+      if (isPublicOrderIncidentType(payload.tipo)) {
+        setPublicOrderReportModal({
+          incident: {
+            ...payload,
+            id,
+            ownerId: user.uid,
+          },
+          phase: 'en_proceso',
+        });
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `incidents/${id}`);
     }
@@ -2507,6 +2534,12 @@ export default function App() {
         resumen: `Cambió estado de novedad "${inc.titulo}" (${inc.sector}) a "${estado}".`,
         severidad: 'sensible',
       });
+      if (isPublicOrderIncidentType(inc.tipo) && estado === 'cerrada') {
+        setPublicOrderReportModal({
+          incident: { ...inc, estado: 'cerrada' },
+          phase: 'finalizo',
+        });
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `incidents/${inc.id}`);
     }
@@ -2532,6 +2565,14 @@ export default function App() {
         severidad: 'sensible',
       });
       showNotice(`Alerta "${inc.titulo}" marcada como vía despejada.`);
+      setPublicOrderReportModal({
+        incident: {
+          ...inc,
+          estado: 'cerrada',
+          pasoHabilitado: 'via_libre',
+        },
+        phase: 'finalizo',
+      });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `incidents/${inc.id}`);
     }
@@ -3232,6 +3273,129 @@ export default function App() {
     showNotice,
   ]);
 
+  const handleRunDataAudit = useCallback(async () => {
+    if (!user || !isCommandAdmin) return;
+    setDataAuditModalOpen(true);
+    setDataAuditRunning(true);
+    try {
+      const [commSnap, liveSnap, offSnap, incSnap, patrolSnap, verifSnap] = await Promise.all([
+        getDocs(collection(db, 'commissions')),
+        getDocs(collection(db, 'liveLocations')),
+        getDocs(collection(db, 'officers')),
+        getDocs(collection(db, 'incidents')),
+        getDocs(collection(db, 'patrolPoints')),
+        getDocs(collection(db, 'verificationLogs')),
+      ]);
+
+      const freshCommissions = commSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as Commission
+      );
+      const freshLiveLocations = liveSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as LiveLocation
+      );
+      const freshOfficers = offSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as OfficerProfile
+      );
+      const freshIncidents = incSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as Incident
+      );
+      const freshPatrolPoints = patrolSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as PatrolPoint
+      );
+      const freshVerifications = verifSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as VerificationLog
+      );
+
+      const report = runDataIntegrityAudit({
+        commissions: freshCommissions,
+        liveLocations: freshLiveLocations,
+        officers: freshOfficers,
+        incidents: freshIncidents,
+        patrolPoints: freshPatrolPoints,
+        verificationLogs: freshVerifications,
+      });
+      setDataAuditReport(report);
+      showNotice(
+        report.summary.totalFindings === 0
+          ? 'Auditoría de datos completada: 0 anomalías detectadas.'
+          : `Auditoría de datos completada: ${report.summary.totalFindings} hallazgos (${report.summary.orphanLiveLocationsCount} ubicaciones en vivo huérfanas, ${report.summary.orphanCommissionsCount} comisiones).`
+      );
+    } catch {
+      // Fallback to synced in-memory collections if offline
+      const report = runDataIntegrityAudit({
+        commissions,
+        liveLocations,
+        officers,
+        incidents,
+        patrolPoints,
+        verificationLogs,
+      });
+      setDataAuditReport(report);
+      showNotice('Auditoría ejecutada con datos locales sincronizados.');
+    } finally {
+      setDataAuditRunning(false);
+    }
+  }, [
+    user,
+    isCommandAdmin,
+    commissions,
+    liveLocations,
+    officers,
+    incidents,
+    patrolPoints,
+    verificationLogs,
+    showNotice,
+  ]);
+
+  const handleDeleteOrphanLiveLocation = useCallback(
+    async (finding: OrphanLiveLocationFinding) => {
+      if (!user || !isCommandAdmin) return;
+      try {
+        await deleteDoc(doc(db, 'liveLocations', finding.locationId));
+        await writeAuditLog({
+          accion: 'eliminar',
+          entidad: 'commission',
+          entidadId: finding.locationId,
+          resumen: `Auditoría de datos: eliminó ubicación en vivo huérfana de ${finding.displayName} (${finding.reason}).`.slice(
+            0,
+            280
+          ),
+          severidad: 'sensible',
+        });
+        showNotice(`Ubicación en vivo huérfana eliminada (${finding.displayName}).`);
+        await handleRunDataAudit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `liveLocations/${finding.locationId}`);
+      }
+    },
+    [user, isCommandAdmin, writeAuditLog, showNotice, handleRunDataAudit]
+  );
+
+  const handleCleanAllOrphanLiveLocations = useCallback(
+    async (findings: OrphanLiveLocationFinding[]) => {
+      if (!user || !isCommandAdmin || findings.length === 0) return;
+      try {
+        const batch = writeBatch(db);
+        findings.forEach((f) => {
+          batch.delete(doc(db, 'liveLocations', f.locationId));
+        });
+        await batch.commit();
+        await writeAuditLog({
+          accion: 'eliminar',
+          entidad: 'commission',
+          entidadId: 'audit_live_cleanup',
+          resumen: `Auditoría de datos: limpió en lote ${findings.length} ubicaciones GPS en vivo sin comisión activa asociada.`,
+          severidad: 'sensible',
+        });
+        showNotice(`Se limpiaron ${findings.length} ubicaciones en vivo huérfanas.`);
+        await handleRunDataAudit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, 'liveLocations');
+      }
+    },
+    [user, isCommandAdmin, writeAuditLog, showNotice, handleRunDataAudit]
+  );
+
   const selectedCommission = useMemo(
     () => commissions.find((c) => c.id === selectedCommissionId) ?? null,
     [commissions, selectedCommissionId]
@@ -3504,6 +3668,12 @@ export default function App() {
         canOperate={canOperateField}
         onLocate={(inc) => focusOnCoords(inc.lat, inc.lng, 14)}
         onMarkRoadCleared={handleMarkPublicOrderCleared}
+        onOpenTelegramReport={(inc) =>
+          setPublicOrderReportModal({
+            incident: inc,
+            phase: inc.estado === 'cerrada' ? 'finalizo' : 'en_proceso',
+          })
+        }
       />
 
       {/* Real-Time Pending Access Requests Alert Banner (Command Admin Only) */}
@@ -4113,6 +4283,12 @@ export default function App() {
                   });
                 }}
                 onMapClickForRelocate={(coords) => void handleRelocateCommission(coords)}
+                onOpenPublicOrderReport={(inc) =>
+                  setPublicOrderReportModal({
+                    incident: inc,
+                    phase: inc.estado === 'cerrada' ? 'finalizo' : 'en_proceso',
+                  })
+                }
                 relocatingUnit={relocatingUnit}
                 onMapClickForRelocateUnit={(coords) =>
                   void handleRelocateZoneUnitCoords(coords)
@@ -4252,6 +4428,7 @@ export default function App() {
                 onCreateShiftHandover={handleCreateShiftHandover}
                 onReceiveShiftHandover={handleReceiveShiftHandover}
                 onExportFullBackup={isCommandAdmin ? handleExportFullBackup : undefined}
+                onRunDataAudit={isCommandAdmin ? () => void handleRunDataAudit() : undefined}
                 onLocateCoords={focusOnCoords}
               />
             )}
@@ -4412,6 +4589,12 @@ export default function App() {
                 }}
                 onLocateIncident={(inc) => focusOnCoords(inc.lat, inc.lng, 14)}
                 onLocatePatrolPoint={(pt) => focusOnCoords(pt.lat, pt.lng, 15)}
+                onOpenPublicOrderReport={(inc) =>
+                  setPublicOrderReportModal({
+                    incident: inc,
+                    phase: inc.estado === 'cerrada' ? 'finalizo' : 'en_proceso',
+                  })
+                }
                 onUpdateStatus={handleUpdateIncidentStatus}
                 onDeleteIncident={(inc) => void handleDeleteIncident(inc)}
                 onDeletePatrolPoint={(pt) => void handleDeletePatrolPoint(pt)}
@@ -4723,6 +4906,19 @@ export default function App() {
         />
       )}
 
+      {isCommandAdmin && dataAuditModalOpen && (
+        <DataAuditModal
+          report={dataAuditReport}
+          running={dataAuditRunning}
+          executedBy={myOfficerDisplayLabel}
+          onReRunAudit={handleRunDataAudit}
+          onDeleteOrphanLiveLocation={handleDeleteOrphanLiveLocation}
+          onCleanAllOrphanLiveLocations={handleCleanAllOrphanLiveLocations}
+          onLocateCoords={focusOnCoords}
+          onClose={() => setDataAuditModalOpen(false)}
+        />
+      )}
+
       {helpModalOpen && (
         <HelpGuideModal
           isCommandAdmin={isCommandAdmin}
@@ -4734,6 +4930,14 @@ export default function App() {
             }
             setHelpModalOpen(false);
           }}
+        />
+      )}
+
+      {publicOrderReportModal && isAccessAuthorized && (
+        <PublicOrderReportModal
+          incident={publicOrderReportModal.incident}
+          initialPhase={publicOrderReportModal.phase}
+          onClose={() => setPublicOrderReportModal(null)}
         />
       )}
 

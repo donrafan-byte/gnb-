@@ -17,6 +17,7 @@ import {
   Play,
   RotateCcw,
   Search,
+  Send,
   ShieldCheck,
   Skull,
   Trash2,
@@ -37,6 +38,7 @@ import {
   TRUJILLO_MUNICIPALITIES,
   VIOLENT_INCIDENT_TYPES,
   getIncidentCategory,
+  isPublicOrderIncidentType,
   isTrafficIncidentType,
   isViolentIncidentType,
   type Commission,
@@ -87,6 +89,7 @@ interface CrimeMapViewProps {
   onLocateIncident: (incident: Incident) => void;
   onLocatePatrolPoint: (point: PatrolPoint) => void;
   onOpenHeatmapInMainMap?: (timeRange: HeatmapTimeRange) => void;
+  onOpenPublicOrderReport?: (incident: Incident) => void;
   onUpdateStatus: (incident: Incident, status: IncidentStatus) => Promise<void>;
   onDeleteIncident: (incident: Incident) => void;
   onDeletePatrolPoint: (point: PatrolPoint) => void;
@@ -111,6 +114,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   onLocateIncident,
   onLocatePatrolPoint,
   onOpenHeatmapInMainMap,
+  onOpenPublicOrderReport,
   onUpdateStatus,
   onDeleteIncident,
   onDeletePatrolPoint,
@@ -1038,7 +1042,10 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                           </div>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="text-slate-100 font-medium">{inc.municipio}</div>
+                          <div className="text-slate-100 font-medium">
+                            {inc.municipio}
+                            {inc.parroquia ? ` · Pq. ${inc.parroquia}` : ''}
+                          </div>
                           <div className="text-[11px] text-slate-400">{inc.sector}</div>
                           {inc.cuadrantePaz && (
                             <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono-tabular font-semibold text-indigo-300 bg-indigo-950/60 border border-indigo-500/40 rounded px-1.5 py-0.5">
@@ -1091,6 +1098,17 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
+                            {onOpenPublicOrderReport && isPublicOrderIncidentType(inc.tipo) && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenPublicOrderReport(inc)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#1D74B8] hover:bg-[#2388D6] text-white rounded cursor-pointer font-semibold"
+                                title="Enviar reporte oficial de orden público por Telegram en 1 toque"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                Telegram
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onLocateIncident(inc)}
@@ -1824,6 +1842,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
               onMapClickForIncident={() => {}}
               onMapClickForPatrol={() => {}}
               onMapClickForRelocate={() => {}}
+              onOpenPublicOrderReport={onOpenPublicOrderReport}
               canOperate={false}
               canModerateIntelligence={false}
               canConfigureStructure={false}

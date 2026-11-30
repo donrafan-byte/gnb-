@@ -13,6 +13,7 @@ import {
   TRAFFIC_INCIDENT_TYPES,
   TRUJILLO_MAIN_ROADS,
   TRUJILLO_MUNICIPALITIES,
+  TRUJILLO_PARROQUIAS_BY_MUNICIPIO,
   VIOLENT_CAUSE_PRESETS,
   VIOLENT_INCIDENT_TYPES,
   getIncidentCategory,
@@ -103,6 +104,7 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
   const [municipio, setMunicipio] = useState(
     defaultMunicipio ?? initialCuadrante?.municipio ?? 'Valera'
   );
+  const [parroquia, setParroquia] = useState('');
   const [commissionId, setCommissionId] = useState(defaultCommissionId);
   const [reportadoPor, setReportadoPor] = useState(
     commissions.find((c) => c.id === defaultCommissionId)?.jefeNombre ||
@@ -238,6 +240,7 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
       modalidad,
       sector: sector.trim().slice(0, 100),
       municipio: municipio.trim().slice(0, 80),
+      ...(parroquia.trim() ? { parroquia: parroquia.trim().slice(0, 80) } : {}),
       cuadrantePaz: cuadrantePaz.trim().slice(0, 40),
       descripcion: descripcion.trim().slice(0, 600),
       commissionId: commissionId.trim().slice(0, 128),
@@ -664,13 +667,13 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] text-fuchsia-200/85 mb-1">
-                    Arteria / Troncal o Vía Afectada
+                    Sentido / Arteria o Vía Afectada
                   </label>
                   <input
                     list="public-order-roads-list"
                     type="text"
                     maxLength={120}
-                    placeholder="Ej. Troncal 001 — Entrada Sabana de Mendoza"
+                    placeholder="Ej. sentido Buena Vista - Sabana de Mendoza"
                     value={viaAfectada}
                     onChange={(e) => setViaAfectada(e.target.value)}
                     className="w-full bg-[#0B1117] border border-fuchsia-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-fuchsia-400"
@@ -734,25 +737,49 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] text-fuchsia-200/85 mb-1">
-                  Exigencia Principal / Situación de Orden Público
-                </label>
-                <input
-                  list="public-order-causes-list"
-                  type="text"
-                  maxLength={140}
-                  placeholder="Ej. Exigencia de restitución de agua potable / cierre con cauchos..."
-                  value={causaProbable}
-                  onChange={(e) => setCausaProbable(e.target.value)}
-                  className="w-full bg-[#0B1117] border border-fuchsia-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-fuchsia-400"
-                />
-                <datalist id="public-order-causes-list">
-                  {PUBLIC_ORDER_CAUSE_PRESETS.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] text-fuchsia-200/85 mb-1">
+                    Parroquia ({municipio}) — Para Reporte Oficial
+                  </label>
+                  <input
+                    list="public-order-parroquias-list"
+                    type="text"
+                    maxLength={80}
+                    placeholder="Ej. Granados, Sabana Grande..."
+                    value={parroquia}
+                    onChange={(e) => setParroquia(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-fuchsia-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-fuchsia-400"
+                  />
+                  <datalist id="public-order-parroquias-list">
+                    {(TRUJILLO_PARROQUIAS_BY_MUNICIPIO[municipio] ?? []).map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-fuchsia-200/85 mb-1">
+                    Exigencia Principal / Situación de Orden Público
+                  </label>
+                  <input
+                    list="public-order-causes-list"
+                    type="text"
+                    maxLength={140}
+                    placeholder="Ej. Exigencia de restitución de agua potable / cierre con cauchos..."
+                    value={causaProbable}
+                    onChange={(e) => setCausaProbable(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-fuchsia-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-fuchsia-400"
+                  />
+                  <datalist id="public-order-causes-list">
+                    {PUBLIC_ORDER_CAUSE_PRESETS.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
               </div>
+              <p className="text-[11px] text-sky-200/90 bg-sky-950/40 border border-sky-500/30 rounded px-2.5 py-1.5">
+                Al guardar, se abrirá automáticamente el formato oficial <strong>*EN PROCESO*</strong> listo para enviar por Telegram en 1 toque.
+              </p>
             </div>
           )}
 
@@ -931,22 +958,26 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
               type="submit"
               disabled={saving}
               className={`min-h-[40px] px-5 py-2 text-xs font-semibold text-white disabled:opacity-50 rounded-md cursor-pointer ${
-                isTraffic
-                  ? 'bg-sky-600 hover:bg-sky-500'
-                  : isViolent
-                    ? 'bg-red-600 hover:bg-red-500'
-                    : isEnvironmental
-                      ? 'bg-emerald-600 hover:bg-emerald-500'
-                      : 'bg-amber-600 hover:bg-amber-500'
+                isPublicOrder
+                  ? 'bg-fuchsia-700 hover:bg-fuchsia-600'
+                  : isTraffic
+                    ? 'bg-sky-600 hover:bg-sky-500'
+                    : isViolent
+                      ? 'bg-red-600 hover:bg-red-500'
+                      : isEnvironmental
+                        ? 'bg-emerald-600 hover:bg-emerald-500'
+                        : 'bg-amber-600 hover:bg-amber-500'
               }`}
             >
               {saving
                 ? 'Registrando...'
-                : isTraffic
-                  ? 'Guardar Accidente / Seguridad Vial'
-                  : isViolent
-                    ? 'Guardar Hecho Grave / Homicidio'
-                    : 'Guardar en Mapa de Criminalidad'}
+                : isPublicOrder
+                  ? 'Guardar y Reportar por Telegram'
+                  : isTraffic
+                    ? 'Guardar Accidente / Seguridad Vial'
+                    : isViolent
+                      ? 'Guardar Hecho Grave / Homicidio'
+                      : 'Guardar en Mapa de Criminalidad'}
             </button>
           </div>
         </form>

@@ -225,6 +225,7 @@
         "modalidad": { "type": "string", "enum": ["terrestre", "lacustre"] },
         "sector": { "type": "string", "minLength": 2, "maxLength": 100 },
         "municipio": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "parroquia": { "type": "string", "maxLength": 80 },
         "cuadrantePaz": { "type": "string", "maxLength": 40 },
         "destacamento": { "type": "string", "enum": ["CZGNB-23", "D-231", "DCR-23-1", "DESUR-23", "UESV-23"] },
         "compania": { "type": "string", "maxLength": 100 },

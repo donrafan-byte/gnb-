@@ -1,9 +1,4 @@
 import { initializeApp } from 'firebase/app';
-import {
-  initializeAppCheck,
-  ReCaptchaEnterpriseProvider,
-  ReCaptchaV3Provider,
-} from 'firebase/app-check';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   doc,
@@ -17,31 +12,6 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-
-// Optional Firebase App Check (activates automatically when VITE_FIREBASE_APPCHECK_SITE_KEY is configured)
-const appCheckSiteKey = (import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY || '').trim();
-const appCheckProviderType = (import.meta.env.VITE_FIREBASE_APPCHECK_PROVIDER || 'enterprise')
-  .trim()
-  .toLowerCase();
-
-export const isAppCheckConfigured = Boolean(
-  appCheckSiteKey && appCheckSiteKey !== 'MY_RECAPTCHA_SITE_KEY'
-);
-
-if (typeof window !== 'undefined' && isAppCheckConfigured) {
-  try {
-    const provider =
-      appCheckProviderType === 'v3'
-        ? new ReCaptchaV3Provider(appCheckSiteKey)
-        : new ReCaptchaEnterpriseProvider(appCheckSiteKey);
-    initializeAppCheck(app, {
-      provider,
-      isTokenAutoRefreshEnabled: true,
-    });
-  } catch (err) {
-    console.error('Firebase App Check initialization skipped:', err);
-  }
-}
 
 // CRITICAL: Pass the provisioned firestoreDatabaseId explicitly, with offline IndexedDB persistence for rural field ops
 function createResilientFirestore(): Firestore {

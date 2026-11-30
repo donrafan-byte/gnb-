@@ -458,6 +458,7 @@ export interface Incident {
   modalidad: OperationMode;
   sector: string;
   municipio: string;
+  parroquia?: string;
   cuadrantePaz?: string;
   destacamento?: DestacamentoId;
   compania?: string;
@@ -651,6 +652,77 @@ export const TRUJILLO_MUNICIPALITIES = [
   'José Felipe Márquez Cañizales',
   'Juan Vicente Campo Elías',
 ];
+
+export const TRUJILLO_PARROQUIAS_BY_MUNICIPIO: Record<string, string[]> = {
+  'Andrés Bello': ['Santa Isabel', 'Araguaney', 'El Jaguito', 'La Esperanza'],
+  'Boconó': [
+    'Boconó',
+    'El Carmen',
+    'Mosquey',
+    'Ayacucho',
+    'Burbusay',
+    'General Ribas',
+    'Guaramacal',
+    'Vega de Guaramacal',
+    'Monseñor Jáuregui',
+    'Rafael Rangel',
+    'San Miguel',
+    'San José',
+  ],
+  'Bolívar': ['Sabana Grande', 'Cheregüé', 'Granados'],
+  'Candelaria': [
+    'Chejendé',
+    'Arnoldo Gabaldón',
+    'Bolivia',
+    'Carrillo',
+    'Cegarra',
+    'Manuel Salvador Ulloa',
+    'San José',
+  ],
+  'Carache': ['Carache', 'La Concepción', 'Cuicas', 'Panamericana', 'Santa Cruz'],
+  'Escuque': ['Escuque', 'La Unión', 'Santa Rita', 'Sabana Libre'],
+  'José Felipe Márquez Cañizales': ['El Socorro', 'Los Caprichos', 'Antonio José de Sucre'],
+  'Juan Vicente Campo Elías': ['Campo Elías', 'Arnoldo Gabaldón'],
+  'La Ceiba': ['Santa Apolonia', 'El Progreso', 'La Ceiba', 'Tres de Febrero'],
+  'Miranda': ['El Dividive', 'Agua Santa', 'Agua Caliente', 'El Cenizo', 'Valerita'],
+  'Monte Carmelo': ['Monte Carmelo', 'Buena Vista', 'Santa María del Horcón'],
+  'Motatán': ['Motatán', 'El Baño', 'Jalisco'],
+  'Pampán': ['Pampán', 'Flor de Patria', 'La Paz', 'Santa Ana'],
+  'Pampanito': ['Pampanito', 'La Concepción', 'Pampanito II'],
+  'Rafael Rangel': ['Betijoque', 'José Gregorio Hernández', 'La Pueblita', 'Los Cedros'],
+  'San Rafael de Carvajal': [
+    'Carvajal',
+    'Campo Alegre',
+    'Antonio Nicolás Briceño',
+    'José Leonardo Suárez',
+  ],
+  'Sucre': ['Sabana de Mendoza', 'Junín', 'Valmore Rodríguez', 'El Paraíso'],
+  'Trujillo': [
+    'Andrés Linares',
+    'Chiquinquirá',
+    'Cristóbal Mendoza',
+    'Cruz Carrillo',
+    'Matriz',
+    'Monseñor Carrillo',
+    'Tres Esquinas',
+  ],
+  'Urdaneta': [
+    'La Quebrada',
+    'Cabimbú',
+    'Jajó',
+    'La Mesa de Esnujaque',
+    'Santiago',
+    'Tuñame',
+  ],
+  'Valera': [
+    'Juan Ignacio Montilla',
+    'La Beatriz',
+    'La Puerta',
+    'Mendoza del Valle de Momboy',
+    'Mercedes Díaz',
+    'San Luis',
+  ],
+};
 
 export const TRUJILLO_SECTORS: Array<{
   label: string;

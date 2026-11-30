@@ -569,6 +569,7 @@
             "wantedRecord",
             "verificationLog",
             "shiftHandover",
+            "ovsWeeklyReport",
             "acceso",
             "codigo_secreto"
           ]
@@ -638,6 +639,59 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "OvsWeeklyReport": {
+      "title": "OVS Weekly Report (Boletín Semanal OVS)",
+      "description": "Official weekly citizen security statistics for Estado Trujillo parsed locally from Observatorio Venezolano de Seguridad Ciudadana (OVS) PDF reports, strictly partitioned by statistical year and week (YYYY_SEM_WW).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedBy": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "year": { "type": "integer", "minimum": 2020, "maximum": 2100 },
+        "weekNumber": { "type": "integer", "minimum": 1, "maximum": 53 },
+        "weekLabel": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "dateRange": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "accumulatedRange": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "sourceFileName": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "nationalGeneral": { "type": "object", "description": "Trujillo national general incidence rank, count, share %, and national total." },
+        "nationalHomicide": { "type": "object", "description": "Trujillo national homicide rank, count, share %, and national total." },
+        "comparisonYears": { "type": "array", "description": "3-year comparison header array [year-2, year-1, year]." },
+        "multiYearIndicators": { "type": "array", "description": "11 official OVS crime indicators across 3 years with YoY and 2-year variation percentages." },
+        "multiYearTotal": { "type": "object", "description": "Accumulated totals across the 3 comparison years." },
+        "municipalities": { "type": "array", "description": "Crime incidence matrix across the 20 municipalities of Estado Trujillo." },
+        "weeklyYoY": { "type": "object", "description": "Same-week year-over-year comparison block." },
+        "weeklyWoW": { "type": "object", "description": "Week-over-week comparison block." },
+        "characterization": { "type": "array", "description": "Optional weekly crime characterization groups (homicide weapon/motive, vehicle hour ranges, location references)." },
+        "cuadrantePrevYear": { "type": "integer", "minimum": 2019, "maximum": 2100 },
+        "cuadranteCurrYear": { "type": "integer", "minimum": 2020, "maximum": 2100 },
+        "cuadranteTables": { "type": "array", "description": "Priority Cuadrantes de Paz ranking tables (General and per crime indicator)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "uploadedBy",
+        "year",
+        "weekNumber",
+        "weekLabel",
+        "dateRange",
+        "accumulatedRange",
+        "sourceFileName",
+        "nationalGeneral",
+        "nationalHomicide",
+        "comparisonYears",
+        "multiYearIndicators",
+        "multiYearTotal",
+        "municipalities",
+        "weeklyYoY",
+        "weeklyWoW",
+        "characterization",
+        "cuadrantePrevYear",
+        "cuadranteCurrYear",
+        "cuadranteTables",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -692,6 +746,10 @@
     "/shiftHandovers/{handoverId}": {
       "schema": { "$ref": "#/entities/ShiftHandover" },
       "description": "Formal digital guard shift handover records (Actas de Entrega y Recepción de Guardia) shared across authorized CZGNB-23 officers."
+    },
+    "/ovsWeeklyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/OvsWeeklyReport" },
+      "description": "Official weekly Observatorio Venezolano de Seguridad Ciudadana (OVS) statistical reports for Estado Trujillo, partitioned strictly by year and week (YYYY_SEM_WW)."
     }
   }
 }

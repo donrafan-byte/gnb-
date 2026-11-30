@@ -1390,6 +1390,7 @@ export type AuditEntity =
   | 'wantedRecord'
   | 'verificationLog'
   | 'shiftHandover'
+  | 'ovsWeeklyReport'
   | 'acceso'
   | 'codigo_secreto';
 
@@ -1488,6 +1489,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, string> = {
   wantedRecord: 'Orden de Solicitado',
   verificationLog: 'Verificación',
   shiftHandover: 'Entrega de Guardia',
+  ovsWeeklyReport: 'Boletín Semanal OVS',
   acceso: 'Control de Acceso',
   codigo_secreto: 'Código Secreto',
 };
@@ -1497,4 +1499,170 @@ export const AUDIT_SEVERITY_LABELS: Record<AuditSeverity, string> = {
   sensible: 'Acción Sensible',
   alerta_mal_uso: 'Alerta / Posible Mal Uso',
 };
+
+// =============================================================================
+// Observatorio Venezolano de Seguridad Ciudadana (OVS) — Weekly Statistics
+// Partitioned strictly by year (e.g. 2026 vs 2027) and weekNumber (1..53)
+// =============================================================================
+
+export type OvsCrimeKey =
+  | 'homicidio'
+  | 'lesionesPersonales'
+  | 'hurto'
+  | 'hurtoVehiculo'
+  | 'robo'
+  | 'roboVehiculo'
+  | 'secuestro'
+  | 'violacion'
+  | 'violenciaFisica'
+  | 'extorsion'
+  | 'delitosInformaticos';
+
+export type OvsMetricFilterKey = 'total' | OvsCrimeKey;
+
+export const OVS_CRIME_LABELS: Record<OvsCrimeKey, string> = {
+  homicidio: 'Víctima de Homicidio',
+  lesionesPersonales: 'Lesiones Personales',
+  hurto: 'Hurto',
+  hurtoVehiculo: 'Hurto de Vehículo',
+  robo: 'Robo',
+  roboVehiculo: 'Robo de Vehículo',
+  secuestro: 'Secuestro',
+  violacion: 'Violación',
+  violenciaFisica: 'Violencia Física',
+  extorsion: 'Extorsión',
+  delitosInformaticos: 'Delitos Informáticos',
+};
+
+export const OVS_CRIME_ORDER: OvsCrimeKey[] = [
+  'homicidio',
+  'lesionesPersonales',
+  'hurto',
+  'hurtoVehiculo',
+  'robo',
+  'roboVehiculo',
+  'secuestro',
+  'violacion',
+  'violenciaFisica',
+  'extorsion',
+  'delitosInformaticos',
+];
+
+export interface OvsNationalRank {
+  rank: number;
+  count: number;
+  pct: number;
+  nationalTotal: number;
+}
+
+export interface OvsMultiYearRow {
+  key: OvsCrimeKey;
+  label: string;
+  y0: number;
+  y1: number;
+  y2: number;
+  varY0vsY2: number;
+  varY1vsY2: number;
+}
+
+export interface OvsMultiYearTotal {
+  y0: number;
+  y1: number;
+  y2: number;
+  varY0vsY2: number;
+  varY1vsY2: number;
+}
+
+export interface OvsMunicipalityRow {
+  municipioId: string;
+  municipio: string;
+  homicidio: number;
+  lesionesPersonales: number;
+  hurto: number;
+  hurtoVehiculo: number;
+  robo: number;
+  roboVehiculo: number;
+  secuestro: number;
+  violacion: number;
+  violenciaFisica: number;
+  extorsion: number;
+  delitosInformaticos: number;
+  total: number;
+}
+
+export interface OvsWeeklyComparisonRow {
+  key: OvsCrimeKey;
+  label: string;
+  prev: number;
+  curr: number;
+  varPct: number;
+  diffAbs: number;
+}
+
+export interface OvsWeeklyComparisonBlock {
+  prevLabel: string;
+  currLabel: string;
+  caption: string;
+  rows: OvsWeeklyComparisonRow[];
+  total: {
+    prev: number;
+    curr: number;
+    varPct: number;
+    diffAbs: number;
+  };
+}
+
+export interface OvsCharacterizationGroup {
+  category: string;
+  title: string;
+  items: Array<{ label: string; pct: number }>;
+}
+
+export interface OvsCuadranteRow {
+  rank: number;
+  municipio: string;
+  parroquia: string;
+  cuadrante: string;
+  prevYear: number;
+  currYear: number;
+  varPct: number;
+}
+
+export interface OvsCuadranteTable {
+  crimeKey: OvsMetricFilterKey;
+  crimeLabel: string;
+  highlight: string;
+  rows: OvsCuadranteRow[];
+}
+
+export interface OvsWeeklyReport {
+  id: string; // e.g., "2026_SEM_47" or "2027_SEM_01"
+  ownerId: string;
+  uploadedBy: string;
+  year: number;
+  weekNumber: number;
+  weekLabel: string; // e.g., "SEM_47_2026"
+  dateRange: string; // e.g., "LUN 16NOV26 AL DOM 22NOV26"
+  accumulatedRange: string; // e.g., "01ENE26 HASTA 22NOV26"
+  sourceFileName: string;
+  nationalGeneral: OvsNationalRank;
+  nationalHomicide: OvsNationalRank;
+  comparisonYears: [number, number, number];
+  multiYearIndicators: OvsMultiYearRow[];
+  multiYearTotal: OvsMultiYearTotal;
+  municipalities: OvsMunicipalityRow[];
+  weeklyYoY: OvsWeeklyComparisonBlock;
+  weeklyWoW: OvsWeeklyComparisonBlock;
+  characterization: OvsCharacterizationGroup[];
+  cuadrantePrevYear: number;
+  cuadranteCurrYear: number;
+  cuadranteTables: OvsCuadranteTable[];
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type OvsWeeklyReportPayload = Omit<OvsWeeklyReport, 'id' | 'ownerId' | 'uploadedBy' | 'createdAt' | 'updatedAt'> & {
+  id: string;
+};
+
 

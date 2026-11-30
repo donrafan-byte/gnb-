@@ -61,6 +61,8 @@ import {
   INCIDENT_SEVERITY_LABELS,
   INCIDENT_TYPE_LABELS,
   LIGHTING_CONDITION_LABELS,
+  OVS_CRIME_LABELS,
+  OVS_CRIME_ORDER,
   PATROL_CONDITION_LABELS,
   ROAD_ACCESS_STATUS_LABELS,
   TRAFFIC_FLOW_LABELS,
@@ -82,6 +84,9 @@ import {
   type IncidentCategoryGroup,
   type IncidentType,
   type LiveLocation,
+  type OvsMetricFilterKey,
+  type OvsMunicipalityRow,
+  type OvsWeeklyReport,
   type PatrolPoint,
   type ZoneUnit,
 } from '../types/operations';
@@ -121,6 +126,7 @@ export type TacticalMapMode =
 
 export interface MapLayerVisibility {
   boundaries: boolean;
+  ovsChoropleth: boolean;
   commissions: boolean;
   zoneUnits: boolean;
   cuadrantesPaz: boolean;
@@ -181,6 +187,9 @@ interface TacticalMapProps {
   heatmapTimelineCutoffMs?: number | null;
   heatmapRadiusScale?: number;
   hideHeatmapRangePills?: boolean;
+  activeOvsReport?: OvsWeeklyReport | null;
+  ovsMetric?: OvsMetricFilterKey;
+  onChangeOvsMetric?: (metric: OvsMetricFilterKey) => void;
 }
 
 const DEFAULT_CENTER = { lat: 9.385, lng: -70.64 };
@@ -261,16 +270,48 @@ function CameraController({
   return null;
 }
 
+function getOvsChoroplethColors(value: number, maxValue: number): {
+  fill: string;
+  stroke: string;
+  fillOpacity: number;
+} {
+  if (value <= 0 || maxValue <= 0) {
+    return { fill: '#1E293B', stroke: '#64748B', fillOpacity: 0.24 };
+  }
+  const ratio = value / maxValue;
+  if (ratio >= 0.72) {
+    return { fill: '#DC2626', stroke: '#FCA5A5', fillOpacity: 0.58 };
+  }
+  if (ratio >= 0.42) {
+    return { fill: '#EA580C', stroke: '#FDBA74', fillOpacity: 0.5 };
+  }
+  if (ratio >= 0.18) {
+    return { fill: '#D97706', stroke: '#FDE68A', fillOpacity: 0.42 };
+  }
+  return { fill: '#0D9488', stroke: '#5EEAD4', fillOpacity: 0.34 };
+}
+
+function getOvsMetricCount(row: OvsMunicipalityRow | undefined, metric: OvsMetricFilterKey): number {
+  if (!row) return 0;
+  return metric === 'total' ? row.total : (row[metric] ?? 0);
+}
+
 function TrujilloBoundariesOverlay({
   visible,
   clickable,
   selectedMunicipalityId,
   onSelectMunicipality,
+  ovsChoroplethActive,
+  ovsValuesByMuniId,
+  ovsMaxVal,
 }: {
   visible: boolean;
   clickable: boolean;
   selectedMunicipalityId: string | null;
   onSelectMunicipality: (muni: MunicipalityBoundary, coords: { lat: number; lng: number }) => void;
+  ovsChoroplethActive: boolean;
+  ovsValuesByMuniId: Map<string, number>;
+  ovsMaxVal: number;
 }) {
   const map = useLeafletMap();
 
@@ -281,32 +322,44 @@ function TrujilloBoundariesOverlay({
     // 20 Trujillo Municipalities (exact OSM admin_level=6 topology-aligned polygons)
     TRUJILLO_MUNICIPALITY_BOUNDARIES.forEach((muni) => {
       const isSelected = muni.id === selectedMunicipalityId;
+      const ovsVal = ovsValuesByMuniId.get(muni.id) ?? 0;
+      const choro = ovsChoroplethActive ? getOvsChoroplethColors(ovsVal, ovsMaxVal) : null;
+      const baseStroke = choro ? choro.stroke : muni.strokeColor;
+      const baseFill = choro ? choro.fill : muni.fillColor;
+      const baseFillOpacity = choro
+        ? isSelected
+          ? Math.min(0.75, choro.fillOpacity + 0.14)
+          : choro.fillOpacity
+        : isSelected
+          ? 0.3
+          : 0.14;
+
       const poly = L.polygon(
         muni.polygon.map((pt) => [pt.lat, pt.lng] as [number, number]),
         {
           interactive: clickable,
           smoothFactor: 0.4,
-          color: muni.strokeColor,
-          opacity: isSelected ? 0.98 : 0.86,
-          weight: isSelected ? 2.6 : 1.5,
-          fillColor: muni.fillColor,
-          fillOpacity: isSelected ? 0.3 : 0.14,
+          color: baseStroke,
+          opacity: isSelected ? 0.98 : ovsChoroplethActive ? 0.92 : 0.86,
+          weight: isSelected ? 2.6 : ovsChoroplethActive ? 1.8 : 1.5,
+          fillColor: baseFill,
+          fillOpacity: baseFillOpacity,
         }
       ).addTo(map);
 
       if (clickable) {
         poly.on('mouseover', () => {
           poly.setStyle({
-            fillOpacity: isSelected ? 0.36 : 0.25,
-            weight: 2.4,
+            fillOpacity: Math.min(0.78, baseFillOpacity + 0.12),
+            weight: 2.5,
             opacity: 0.98,
           });
         });
         poly.on('mouseout', () => {
           poly.setStyle({
-            fillOpacity: isSelected ? 0.3 : 0.14,
-            weight: isSelected ? 2.6 : 1.5,
-            opacity: isSelected ? 0.98 : 0.86,
+            fillOpacity: baseFillOpacity,
+            weight: isSelected ? 2.6 : ovsChoroplethActive ? 1.8 : 1.5,
+            opacity: isSelected ? 0.98 : ovsChoroplethActive ? 0.92 : 0.86,
           });
         });
         poly.on('click', (e: L.LeafletMouseEvent) => {
@@ -347,7 +400,16 @@ function TrujilloBoundariesOverlay({
         if (map.hasLayer(p)) map.removeLayer(p);
       });
     };
-  }, [map, visible, clickable, selectedMunicipalityId, onSelectMunicipality]);
+  }, [
+    map,
+    visible,
+    clickable,
+    selectedMunicipalityId,
+    onSelectMunicipality,
+    ovsChoroplethActive,
+    ovsValuesByMuniId,
+    ovsMaxVal,
+  ]);
 
   return null;
 }
@@ -627,6 +689,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   heatmapTimelineCutoffMs = null,
   heatmapRadiusScale = 1,
   hideHeatmapRangePills = false,
+  activeOvsReport = null,
+  ovsMetric = 'total',
+  onChangeOvsMetric,
 }) => {
   const [mapTypeId, setMapTypeId] = useState<TacticalBaseMapStyle>('hybrid');
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
@@ -634,7 +699,39 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const [showLegend, setShowLegend] = useState(false);
   const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
   const [localHeatmapRange, setLocalHeatmapRange] = useState<HeatmapTimeRange>('all');
+  const [localOvsMetric, setLocalOvsMetric] = useState<OvsMetricFilterKey>('total');
   const [agencyGroupFilter, setAgencyGroupFilter] = useState<'all' | FriendlyAgencyGroup>('all');
+
+  const effectiveOvsMetric = onChangeOvsMetric ? ovsMetric : localOvsMetric;
+  const handleOvsMetricChange = (next: OvsMetricFilterKey) => {
+    if (onChangeOvsMetric) onChangeOvsMetric(next);
+    else setLocalOvsMetric(next);
+  };
+
+  const ovsByMuniId = useMemo(() => {
+    const map = new Map<string, OvsMunicipalityRow>();
+    if (activeOvsReport) {
+      for (const row of activeOvsReport.municipalities) {
+        map.set(row.municipioId, row);
+      }
+    }
+    return map;
+  }, [activeOvsReport]);
+
+  const { ovsValuesByMuniId, ovsMaxVal } = useMemo(() => {
+    const vals = new Map<string, number>();
+    let maxVal = 0;
+    if (activeOvsReport) {
+      for (const row of activeOvsReport.municipalities) {
+        const v = getOvsMetricCount(row, effectiveOvsMetric);
+        vals.set(row.municipioId, v);
+        if (v > maxVal) maxVal = v;
+      }
+    }
+    return { ovsValuesByMuniId: vals, ovsMaxVal: maxVal };
+  }, [activeOvsReport, effectiveOvsMetric]);
+
+  const ovsChoroplethActive = Boolean(layers.ovsChoropleth && activeOvsReport);
 
   const visibleFriendlyForces = useMemo(() => {
     if (agencyGroupFilter === 'all') return friendlyForces;
@@ -1024,6 +1121,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             {(
               [
                 { key: 'boundaries', label: 'Límites Edo/Mun' },
+                { key: 'ovsChoropleth', label: 'OVS Municipal' },
                 { key: 'commissions', label: 'Comisiones' },
                 { key: 'zoneUnits', label: 'Unidades GNB' },
                 { key: 'cuadrantesPaz', label: 'Cuadrantes' },
@@ -1047,9 +1145,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       ? 'bg-orange-900/80 text-orange-100'
                       : item.key === 'heatmap'
                         ? 'bg-orange-600/90 text-white'
-                        : item.key === 'boundaries'
-                          ? 'bg-indigo-700/80 text-indigo-50'
-                          : 'bg-[#1F2D40] text-slate-100'
+                        : item.key === 'ovsChoropleth'
+                          ? 'bg-rose-700/90 text-white'
+                          : item.key === 'boundaries'
+                            ? 'bg-indigo-700/80 text-indigo-50'
+                            : 'bg-[#1F2D40] text-slate-100'
                     : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
@@ -1328,31 +1428,44 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             />
 
             <TrujilloBoundariesOverlay
-              visible={layers.boundaries}
+              visible={layers.boundaries || ovsChoroplethActive}
               clickable={mapMode === 'inspect'}
               selectedMunicipalityId={
                 activePopup?.kind === 'municipality' ? activePopup.item.id : null
               }
               onSelectMunicipality={handleSelectMunicipality}
+              ovsChoroplethActive={ovsChoroplethActive}
+              ovsValuesByMuniId={ovsValuesByMuniId}
+              ovsMaxVal={ovsMaxVal}
             />
 
-            {/* Subtle Translucent Municipality Name Labels */}
-            {layers.boundaries &&
-              TRUJILLO_MUNICIPALITY_BOUNDARIES.map((muni) => (
-                <LeafletMarker
-                  key={`muni_lbl_${muni.id}`}
-                  position={muni.center}
-                  zIndex={5}
-                  clickable={false}
-                >
-                  <div
-                    className="pointer-events-none select-none px-1.5 py-0.5 rounded bg-slate-950/65 backdrop-blur-[1px] border text-[9px] font-semibold tracking-wide text-slate-100/95 shadow whitespace-nowrap"
-                    style={{ borderColor: `${muni.strokeColor}99` }}
+            {/* Subtle Translucent Municipality Name Labels (+ OVS incidence badge when OVS layer active) */}
+            {(layers.boundaries || ovsChoroplethActive) &&
+              TRUJILLO_MUNICIPALITY_BOUNDARIES.map((muni) => {
+                const ovsVal = ovsChoroplethActive ? (ovsValuesByMuniId.get(muni.id) ?? 0) : null;
+                return (
+                  <LeafletMarker
+                    key={`muni_lbl_${muni.id}`}
+                    position={muni.center}
+                    zIndex={5}
+                    clickable={false}
                   >
-                    {muni.nombre}
-                  </div>
-                </LeafletMarker>
-              ))}
+                    <div
+                      className="pointer-events-none select-none inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/75 backdrop-blur-[1px] border text-[9px] font-semibold tracking-wide text-slate-100/95 shadow whitespace-nowrap"
+                      style={{
+                        borderColor: ovsChoroplethActive
+                          ? `${getOvsChoroplethColors(ovsVal ?? 0, ovsMaxVal).stroke}`
+                          : `${muni.strokeColor}99`,
+                      }}
+                    >
+                      <span>{muni.nombre}</span>
+                      {ovsVal !== null && (
+                        <span className="font-mono font-bold text-amber-300">{ovsVal}</span>
+                      )}
+                    </div>
+                  </LeafletMarker>
+                );
+              })}
 
             <IncidentHeatmapOverlay
               incidents={heatmapIncidents}
@@ -2570,6 +2683,26 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                             <div className="text-[9px] text-slate-600">Novedades</div>
                           </div>
                         </div>
+                        {activeOvsReport && (() => {
+                          const ovsRow = ovsByMuniId.get(muni.id);
+                          if (!ovsRow) return null;
+                          return (
+                            <div className="mt-1.5 rounded border border-rose-200 bg-rose-50/90 px-2 py-1.5 text-[10px] text-slate-800 space-y-1">
+                              <div className="flex items-center justify-between gap-2 font-bold text-rose-900">
+                                <span>OVS {activeOvsReport.weekLabel}</span>
+                                <span className="font-mono">{ovsRow.total} casos</span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
+                                <span>Homicidio: <strong className="font-mono">{ovsRow.homicidio}</strong></span>
+                                <span>Lesiones: <strong className="font-mono">{ovsRow.lesionesPersonales}</strong></span>
+                                <span>Hurto: <strong className="font-mono">{ovsRow.hurto}</strong></span>
+                                <span>H. Vehículo: <strong className="font-mono">{ovsRow.hurtoVehiculo}</strong></span>
+                                <span>V. Física: <strong className="font-mono">{ovsRow.violenciaFisica}</strong></span>
+                                <span>D. Informát.: <strong className="font-mono">{ovsRow.delitosInformaticos}</strong></span>
+                              </div>
+                            </div>
+                          );
+                        })()}
                         <div className="pt-1.5 flex items-center gap-1.5 flex-wrap">
                           <button
                             type="button"
@@ -2762,6 +2895,61 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Floating OVS Choropleth Filter & Intensity Legend */}
+        {ovsChoroplethActive && activeOvsReport && (
+          <div className="absolute bottom-14 left-3 z-[450] bg-[#0B1117]/95 backdrop-blur-sm border border-rose-500/45 rounded-lg px-3 py-2 text-[11px] text-slate-200 shadow-xl pointer-events-auto max-w-[92%] sm:max-w-md space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="h-2.5 w-2.5 rounded-sm bg-rose-500 shrink-0" />
+                <span className="font-bold text-white truncate">
+                  Mapa OVS · {activeOvsReport.weekLabel}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleLayer('ovsChoropleth')}
+                className="p-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                title="Desactivar capa OVS Municipal"
+                aria-label="Desactivar capa OVS Municipal"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={effectiveOvsMetric}
+                onChange={(e) => handleOvsMetricChange(e.target.value as OvsMetricFilterKey)}
+                aria-label="Indicador delictivo OVS"
+                className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-white focus:border-rose-400 focus:outline-none"
+              >
+                <option value="total">Incidencia Total ({activeOvsReport.multiYearTotal.y2})</option>
+                {OVS_CRIME_ORDER.map((k) => (
+                  <option key={k} value={k}>
+                    {OVS_CRIME_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1.5 text-[10px] text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#1E293B] border border-slate-500" />0
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#0D9488]" />Bajo
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#D97706]" />Medio
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#EA580C]" />Alto
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#DC2626]" />Máx ({ovsMaxVal})
+                </span>
+              </div>
+            </div>
           </div>
         )}
 

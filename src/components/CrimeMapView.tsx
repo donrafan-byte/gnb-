@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  BarChart3,
   Camera,
   Car,
   CheckCircle2,
@@ -49,6 +50,8 @@ import {
   type IncidentStatus,
   type IncidentType,
   type LiveLocation,
+  type OvsMetricFilterKey,
+  type OvsWeeklyReport,
   type PatrolCondition,
   type PatrolPoint,
   type ZoneUnit,
@@ -63,6 +66,7 @@ import {
 } from '../data/trujilloCuadrantes';
 import { formatCoords, sanitizePhoneForTel } from '../lib/geo';
 import { TacticalMap, type MapLayerVisibility } from './TacticalMap';
+import { OvsStatsPanel } from './OvsStatsPanel';
 import {
   HEATMAP_TIME_RANGE_LABELS,
   filterIncidentsForHeatmap,
@@ -93,6 +97,17 @@ interface CrimeMapViewProps {
   onUpdateStatus: (incident: Incident, status: IncidentStatus) => Promise<void>;
   onDeleteIncident: (incident: Incident) => void;
   onDeletePatrolPoint: (point: PatrolPoint) => void;
+  ovsReports?: OvsWeeklyReport[];
+  selectedOvsYear?: number;
+  selectedOvsReportId?: string;
+  onSelectOvsYear?: (year: number) => void;
+  onSelectOvsReportId?: (reportId: string) => void;
+  canUploadOvs?: boolean;
+  canDeleteOvs?: boolean;
+  onOpenOvsUploadModal?: () => void;
+  onDeleteOvsReport?: (report: OvsWeeklyReport) => Promise<void>;
+  onOpenOvsMap?: (metric: OvsMetricFilterKey) => void;
+  onFocusOvsMunicipality?: (municipioId: string, metric: OvsMetricFilterKey) => void;
 }
 
 export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
@@ -118,8 +133,19 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   onUpdateStatus,
   onDeleteIncident,
   onDeletePatrolPoint,
+  ovsReports = [],
+  selectedOvsYear = new Date().getFullYear(),
+  selectedOvsReportId = '',
+  onSelectOvsYear,
+  onSelectOvsReportId,
+  canUploadOvs = false,
+  canDeleteOvs = false,
+  onOpenOvsUploadModal,
+  onDeleteOvsReport,
+  onOpenOvsMap,
+  onFocusOvsMunicipality,
 }) => {
-  const [section, setSection] = useState<'novedades' | 'mapa_calor' | 'cuadrantes' | 'patrullaje'>(
+  const [section, setSection] = useState<'novedades' | 'mapa_calor' | 'cuadrantes' | 'patrullaje' | 'ovs'>(
     'novedades'
   );
   const [categoryFilter, setCategoryFilter] = useState<'all' | IncidentCategoryGroup>('all');
@@ -142,6 +168,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   } | null>(null);
   const [crimeMapLayers, setCrimeMapLayers] = useState<MapLayerVisibility>({
     boundaries: true,
+    ovsChoropleth: false,
     commissions: false,
     zoneUnits: true,
     cuadrantesPaz: false,
@@ -523,6 +550,18 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
         >
           <ClipboardCheck className="w-4 h-4 text-teal-400" />
           Puntos Patrullados ({patrolPoints.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('ovs')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+            section === 'ovs'
+              ? 'border-emerald-400 text-white'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <BarChart3 className="w-4 h-4 text-emerald-400" />
+          Estadísticas OVS ({selectedOvsYear})
         </button>
       </div>
 
@@ -1911,6 +1950,22 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {section === 'ovs' && onSelectOvsYear && onSelectOvsReportId && onOpenOvsUploadModal && (
+        <OvsStatsPanel
+          reports={ovsReports}
+          selectedYear={selectedOvsYear}
+          selectedReportId={selectedOvsReportId}
+          onSelectYear={onSelectOvsYear}
+          onSelectReportId={onSelectOvsReportId}
+          canUpload={canUploadOvs}
+          canDelete={canDeleteOvs}
+          onOpenUploadModal={onOpenOvsUploadModal}
+          onDeleteReport={onDeleteOvsReport}
+          onOpenOvsMap={onOpenOvsMap}
+          onFocusMunicipality={onFocusOvsMunicipality}
+        />
       )}
 
       {/* Fullscreen Photo Lightbox */}

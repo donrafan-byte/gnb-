@@ -168,6 +168,26 @@ const HELP_SECTIONS: HelpSection[] = [
     keywords: ['comando', 'sala situacional', 'presentacion', 'parte 24h', 'parte diario', 'pdf', 'imprimir', 'acta', 'entrega de guardia', 'relevo', 'turno', 'respaldo', 'backup', 'auditoria de datos', 'huerfanas', 'gps huerfano', 'integridad', 'uesv-23'],
   },
   {
+    id: 'ovs',
+    title: 'Estadísticas Semanales OVS (Carga PDF Oficial y Separación Anual)',
+    shortTitle: 'Estadísticas OVS',
+    summary:
+      'Importa directamente los boletines semanales en PDF del Observatorio Venezolano de Seguridad Ciudadana (OVS) con lectura 100% local, separación estricta por año estadístico y mapa coroplético municipal.',
+    icon: BarChart3,
+    accentClass: 'text-emerald-300 bg-emerald-950/60 border-emerald-500/40',
+    navTab: 'comando',
+    navLabel: 'Ver Estadísticas OVS',
+    steps: [
+      'Consulta el panel del Observatorio Venezolano de Seguridad (OVS) tanto en la pestaña "Comando" (incluyendo Modo Presentación) como en la subpestaña "Estadísticas OVS" dentro de "Criminalidad".',
+      'Usa el selector de Año Estadístico (ej. 2026, 2027) y el selector de Semana para revisar el ranking nacional, comparativo trienal de los 11 delitos, variación semanal (interanual y semana anterior), matriz de los 20 municipios y cuadrantes prioritarios.',
+      'Al iniciar un año nuevo y cargar la semana 1 (ej. SEM_01_2027), el sistema abre automáticamente un ciclo anual independiente sin mezclar acumulados, gráficos ni cuadrantes con el año anterior, el cual queda resguardado como histórico.',
+      'Pulsa "Mapa OVS" (o activa la capa "OVS Municipal" en el Mapa Operativo) para colorear los 20 municipios según la incidencia oficial del delito elegido y ver su desglose al tocar cada municipio.',
+    ],
+    adminNote:
+      'Administradores y Supervisores disponen del botón "Cargar PDF OVS" para importar cada semana el archivo oficial del OVS en segundos (procesamiento local sin consumo de IA ni subida externa) con vista previa de verificación antes de guardar.',
+    keywords: ['ovs', 'observatorio', 'estadisticas', 'semanal', 'pdf', 'cargar pdf', 'boletin', 'anio', 'separacion anual', 'semana 1', 'cuadrantes prioritarios', 'coropletico', 'municipal', 'trujillo'],
+  },
+  {
     id: 'comisiones',
     title: 'Comisiones, Rastro GPS, Parque, Finalización y Visto Bueno',
     shortTitle: 'Comisiones y GPS',

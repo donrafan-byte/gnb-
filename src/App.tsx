@@ -89,6 +89,9 @@ import {
   type OfficerPrivilege,
   type OfficerProfile,
   type OperationMode,
+  type OvsMetricFilterKey,
+  type OvsWeeklyReport,
+  type OvsWeeklyReportPayload,
   type PatrolPoint,
   type ShiftHandover,
   type VerificationLog,
@@ -98,6 +101,8 @@ import {
   type ZoneUnitStatus,
 } from './types/operations';
 import type { CuadrantePaz } from './data/trujilloCuadrantes';
+import { INITIAL_OVS_REPORTS } from './data/initialOvsReports';
+import { TRUJILLO_MUNICIPALITY_BOUNDARIES } from './data/trujilloBoundaries';
 import {
   clampTrujilloCoords,
   evaluateCommissionDeviation,
@@ -193,6 +198,7 @@ import {
   type UserSettingsTab,
 } from './components/UserSettingsModal';
 import { DailyCommandReportModal } from './components/DailyCommandReportModal';
+import { OvsUploadModal } from './components/OvsUploadModal';
 import {
   CommandDashboardView,
   type ShiftHandoverCreatePayload,
@@ -286,6 +292,11 @@ export default function App() {
   const [wantedRecords, setWantedRecords] = useState<WantedRecord[]>([]);
   const [verificationLogs, setVerificationLogs] = useState<VerificationLog[]>([]);
   const [shiftHandovers, setShiftHandovers] = useState<ShiftHandover[]>([]);
+  const [ovsReports, setOvsReports] = useState<OvsWeeklyReport[]>([]);
+  const [selectedOvsYear, setSelectedOvsYear] = useState<number>(2026);
+  const [selectedOvsReportId, setSelectedOvsReportId] = useState<string>('2026_SEM_47');
+  const [ovsUploadModalOpen, setOvsUploadModalOpen] = useState(false);
+  const [ovsChoroplethMetric, setOvsChoroplethMetric] = useState<OvsMetricFilterKey>('total');
   const [officers, setOfficers] = useState<OfficerProfile[]>([]);
   const [myOwnOfficerDoc, setMyOwnOfficerDoc] = useState<OfficerProfile | null>(null);
   const [accessCodes, setAccessCodes] = useState<AccessCodeRecord[]>([]);
@@ -340,6 +351,7 @@ export default function App() {
   });
   const [layers, setLayers] = useState<MapLayerVisibility>({
     boundaries: true,
+    ovsChoropleth: false,
     commissions: true,
     zoneUnits: true,
     sectorGeofence: true,
@@ -955,6 +967,8 @@ export default function App() {
         setZoneUnits([]);
         setWantedRecords([]);
         setVerificationLogs([]);
+        setShiftHandovers([]);
+        setOvsReports([]);
         setOfficers([]);
         setAccessCodes([]);
         setAuditLogs([]);
@@ -1079,6 +1093,27 @@ export default function App() {
                   if (snap.exists() && snap.data()?.organismo !== 'MILICIA') {
                     await updateDoc(ref, {
                       organismo: 'MILICIA',
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                })
+              );
+            }
+
+            // Seed official 2026 OVS weekly reports (SEM_47_2026 & SEM_42_2026) if not yet present in Firestore
+            const latestOvsSeedSnap = await getDoc(doc(db, 'ovsWeeklyReports', '2026_SEM_47'));
+            if (!latestOvsSeedSnap.exists() && !cancelled) {
+              await Promise.all(
+                INITIAL_OVS_REPORTS.map(async (seedRep) => {
+                  const { id, ...fields } = seedRep;
+                  const ref = doc(db, 'ovsWeeklyReports', id);
+                  const existingSnap = await getDoc(ref);
+                  if (!existingSnap.exists() && !cancelled) {
+                    await setDoc(ref, {
+                      ...fields,
+                      ownerId: user.uid,
+                      uploadedBy: 'OVS Oficial Trujillo',
+                      createdAt: serverTimestamp(),
                       updatedAt: serverTimestamp(),
                     });
                   }
@@ -1396,6 +1431,17 @@ export default function App() {
       (err) => console.error('Snapshot shiftHandovers error:', err)
     );
 
+    const unsubOvsReports = onSnapshot(
+      collection(db, 'ovsWeeklyReports'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<OvsWeeklyReport, 'id'>) }))
+          .sort((a, b) => b.year - a.year || b.weekNumber - a.weekNumber);
+        setOvsReports(list);
+      },
+      (err) => console.error('Snapshot ovsWeeklyReports error:', err)
+    );
+
     const unsubOfficers = onSnapshot(
       adminUser
         ? collection(db, 'officers')
@@ -1483,6 +1529,7 @@ export default function App() {
       unsubWanted();
       unsubVerifications();
       unsubHandovers();
+      unsubOvsReports();
       unsubOfficers();
       unsubAuditLogs();
       unsubAccessCodes();
@@ -3218,6 +3265,144 @@ export default function App() {
     }
   };
 
+  // Effective OVS Weekly Reports (falls back to official 2026 seed until Firestore has records)
+  const effectiveOvsReports = useMemo<OvsWeeklyReport[]>(() => {
+    if (ovsReports.length > 0) return ovsReports;
+    return INITIAL_OVS_REPORTS.map((r) => ({
+      ...r,
+      ownerId: 'seed_ovs',
+      uploadedBy: 'OVS Oficial Trujillo',
+    })).sort((a, b) => b.year - a.year || b.weekNumber - a.weekNumber);
+  }, [ovsReports]);
+
+  // Keep selectedOvsYear and selectedOvsReportId consistent and strictly partitioned by year
+  useEffect(() => {
+    if (effectiveOvsReports.length === 0) return;
+    const years = Array.from(new Set(effectiveOvsReports.map((r) => r.year))).sort((a, b) => b - a);
+    const validYear = years.includes(selectedOvsYear) ? selectedOvsYear : years[0];
+    if (validYear !== selectedOvsYear) {
+      setSelectedOvsYear(validYear);
+    }
+    const forYear = effectiveOvsReports
+      .filter((r) => r.year === validYear)
+      .sort((a, b) => b.weekNumber - a.weekNumber);
+    if (forYear.length > 0 && !forYear.some((r) => r.id === selectedOvsReportId)) {
+      setSelectedOvsReportId(forYear[0].id);
+    }
+  }, [effectiveOvsReports, selectedOvsYear, selectedOvsReportId]);
+
+  const activeOvsReport = useMemo<OvsWeeklyReport | null>(() => {
+    const forYear = effectiveOvsReports
+      .filter((r) => r.year === selectedOvsYear)
+      .sort((a, b) => b.weekNumber - a.weekNumber);
+    if (forYear.length === 0) return effectiveOvsReports[0] ?? null;
+    return forYear.find((r) => r.id === selectedOvsReportId) ?? forYear[0];
+  }, [effectiveOvsReports, selectedOvsYear, selectedOvsReportId]);
+
+  const handleSelectOvsYear = useCallback(
+    (year: number) => {
+      setSelectedOvsYear(year);
+      const forYear = effectiveOvsReports
+        .filter((r) => r.year === year)
+        .sort((a, b) => b.weekNumber - a.weekNumber);
+      if (forYear.length > 0) {
+        setSelectedOvsReportId(forYear[0].id);
+      }
+    },
+    [effectiveOvsReports]
+  );
+
+  const handleSaveOvsReport = async (payload: OvsWeeklyReportPayload) => {
+    if (!user || !canEditCatalogs) return;
+    const { id, ...fields } = payload;
+    const ref = doc(db, 'ovsWeeklyReports', id);
+    const uploadedByLabel = (myOfficerDisplayLabel || user.email || 'Comando CZGNB-23').slice(0, 120);
+    try {
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) {
+        const existingData = existingSnap.data();
+        await updateDoc(ref, {
+          ...fields,
+          ownerId: existingData.ownerId || user.uid,
+          uploadedBy: uploadedByLabel,
+          year: existingData.year ?? fields.year,
+          weekNumber: existingData.weekNumber ?? fields.weekNumber,
+          createdAt: existingData.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          ...fields,
+          ownerId: user.uid,
+          uploadedBy: uploadedByLabel,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      void writeAuditLog({
+        accion: existingSnap.exists() ? 'editar' : 'crear',
+        entidad: 'ovsWeeklyReport',
+        entidadId: id,
+        resumen: `${existingSnap.exists() ? 'Actualizó' : 'Cargó'} boletín oficial OVS ${fields.weekLabel} (${fields.dateRange}) · Total ${fields.multiYearTotal.y2} casos.`,
+        severidad: 'sensible',
+      });
+
+      setSelectedOvsYear(fields.year);
+      setSelectedOvsReportId(id);
+      showNotice(
+        `Boletín OVS ${fields.weekLabel} guardado correctamente en el ciclo anual ${fields.year}.`
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `ovsWeeklyReports/${id}`);
+      throw err;
+    }
+  };
+
+  const handleDeleteOvsReport = async (report: OvsWeeklyReport) => {
+    if (!user || !isCommandAdmin || report.ownerId === 'seed_ovs') return;
+    try {
+      await deleteDoc(doc(db, 'ovsWeeklyReports', report.id));
+      void writeAuditLog({
+        accion: 'eliminar',
+        entidad: 'ovsWeeklyReport',
+        entidadId: report.id,
+        resumen: `Eliminó boletín oficial OVS ${report.weekLabel} (${report.dateRange}).`,
+        severidad: 'sensible',
+      });
+      showNotice(`Boletín OVS ${report.weekLabel} eliminado.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `ovsWeeklyReports/${report.id}`);
+      throw err;
+    }
+  };
+
+  const handleOpenOvsMap = useCallback((metric: OvsMetricFilterKey) => {
+    setOvsChoroplethMetric(metric);
+    setLayers((prev) => ({ ...prev, boundaries: true, ovsChoropleth: true }));
+    setActiveTab('mapa');
+    setMobileMapPane('mapa');
+  }, []);
+
+  const handleFocusOvsMunicipality = useCallback(
+    (municipioId: string, metric: OvsMetricFilterKey) => {
+      setOvsChoroplethMetric(metric);
+      setLayers((prev) => ({ ...prev, boundaries: true, ovsChoropleth: true }));
+      const muni = TRUJILLO_MUNICIPALITY_BOUNDARIES.find((m) => m.id === municipioId);
+      if (muni) {
+        setFocusTarget({
+          lat: muni.center.lat,
+          lng: muni.center.lng,
+          zoom: 11,
+          seq: Date.now(),
+        });
+      }
+      setActiveTab('mapa');
+      setMobileMapPane('mapa');
+    },
+    []
+  );
+
   const handleExportFullBackup = useCallback(() => {
     if (!isCommandAdmin) return;
     const backup = {
@@ -4345,6 +4530,9 @@ export default function App() {
                 }}
                 heatmapTimeRange={mainHeatmapRange}
                 onChangeHeatmapTimeRange={setMainHeatmapRange}
+                activeOvsReport={activeOvsReport}
+                ovsMetric={ovsChoroplethMetric}
+                onChangeOvsMetric={setOvsChoroplethMetric}
               />
             </section>
 
@@ -4430,6 +4618,16 @@ export default function App() {
                 onExportFullBackup={isCommandAdmin ? handleExportFullBackup : undefined}
                 onRunDataAudit={isCommandAdmin ? () => void handleRunDataAudit() : undefined}
                 onLocateCoords={focusOnCoords}
+                ovsReports={effectiveOvsReports}
+                selectedOvsYear={selectedOvsYear}
+                selectedOvsReportId={selectedOvsReportId}
+                onSelectOvsYear={handleSelectOvsYear}
+                onSelectOvsReportId={setSelectedOvsReportId}
+                canUploadOvs={canEditCatalogs}
+                onOpenOvsUploadModal={() => setOvsUploadModalOpen(true)}
+                onDeleteOvsReport={isCommandAdmin ? handleDeleteOvsReport : undefined}
+                onOpenOvsMap={handleOpenOvsMap}
+                onFocusOvsMunicipality={handleFocusOvsMunicipality}
               />
             )}
 
@@ -4598,6 +4796,17 @@ export default function App() {
                 onUpdateStatus={handleUpdateIncidentStatus}
                 onDeleteIncident={(inc) => void handleDeleteIncident(inc)}
                 onDeletePatrolPoint={(pt) => void handleDeletePatrolPoint(pt)}
+                ovsReports={effectiveOvsReports}
+                selectedOvsYear={selectedOvsYear}
+                selectedOvsReportId={selectedOvsReportId}
+                onSelectOvsYear={handleSelectOvsYear}
+                onSelectOvsReportId={setSelectedOvsReportId}
+                canUploadOvs={canEditCatalogs}
+                canDeleteOvs={isCommandAdmin}
+                onOpenOvsUploadModal={() => setOvsUploadModalOpen(true)}
+                onDeleteOvsReport={isCommandAdmin ? handleDeleteOvsReport : undefined}
+                onOpenOvsMap={handleOpenOvsMap}
+                onFocusOvsMunicipality={handleFocusOvsMunicipality}
               />
             )}
 
@@ -4938,6 +5147,15 @@ export default function App() {
           incident={publicOrderReportModal.incident}
           initialPhase={publicOrderReportModal.phase}
           onClose={() => setPublicOrderReportModal(null)}
+        />
+      )}
+
+      {ovsUploadModalOpen && isAccessAuthorized && canEditCatalogs && (
+        <OvsUploadModal
+          open={ovsUploadModalOpen}
+          existingReports={effectiveOvsReports}
+          onClose={() => setOvsUploadModalOpen(false)}
+          onSaveReport={handleSaveOvsReport}
         />
       )}
 

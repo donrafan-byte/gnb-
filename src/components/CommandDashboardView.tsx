@@ -37,6 +37,8 @@ import {
   type FriendlyForce,
   type GangZone,
   type Incident,
+  type OvsMetricFilterKey,
+  type OvsWeeklyReport,
   type PatrolPoint,
   type ShiftHandover,
   type ShiftTurnType,
@@ -50,6 +52,7 @@ import {
   printShiftHandoverActaOfficial,
 } from '../lib/officialPrint';
 import { SectorResponseAnalytics } from './SectorResponseAnalytics';
+import { OvsStatsPanel } from './OvsStatsPanel';
 
 export interface ShiftHandoverCreatePayload {
   destacamento: DestacamentoId;
@@ -89,6 +92,16 @@ interface CommandDashboardViewProps {
   onExportFullBackup?: () => void;
   onRunDataAudit?: () => void;
   onLocateCoords?: (lat: number, lng: number, zoom?: number) => void;
+  ovsReports?: OvsWeeklyReport[];
+  selectedOvsYear?: number;
+  selectedOvsReportId?: string;
+  onSelectOvsYear?: (year: number) => void;
+  onSelectOvsReportId?: (reportId: string) => void;
+  canUploadOvs?: boolean;
+  onOpenOvsUploadModal?: () => void;
+  onDeleteOvsReport?: (report: OvsWeeklyReport) => Promise<void>;
+  onOpenOvsMap?: (metric: OvsMetricFilterKey) => void;
+  onFocusOvsMunicipality?: (municipioId: string, metric: OvsMetricFilterKey) => void;
 }
 
 function formatDateVE(date?: Date | null): string {
@@ -129,6 +142,16 @@ export const CommandDashboardView: React.FC<CommandDashboardViewProps> = ({
   onExportFullBackup,
   onRunDataAudit,
   onLocateCoords,
+  ovsReports = [],
+  selectedOvsYear = new Date().getFullYear(),
+  selectedOvsReportId = '',
+  onSelectOvsYear,
+  onSelectOvsReportId,
+  canUploadOvs = false,
+  onOpenOvsUploadModal,
+  onDeleteOvsReport,
+  onOpenOvsMap,
+  onFocusOvsMunicipality,
 }) => {
   const [presentationMode, setPresentationMode] = useState(false);
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -599,6 +622,23 @@ export const CommandDashboardView: React.FC<CommandDashboardViewProps> = ({
         onSelectAllDestacamentos={() => onSelectDestacamento('ALL')}
         onLocateCoords={onLocateCoords}
       />
+
+      {/* Official Weekly OVS Statistics Panel (Strictly Partitioned by Annual Cycle) */}
+      {onSelectOvsYear && onSelectOvsReportId && onOpenOvsUploadModal && (
+        <OvsStatsPanel
+          reports={ovsReports}
+          selectedYear={selectedOvsYear}
+          selectedReportId={selectedOvsReportId}
+          onSelectYear={onSelectOvsYear}
+          onSelectReportId={onSelectOvsReportId}
+          canUpload={canUploadOvs}
+          canDelete={isCommandAdmin}
+          onOpenUploadModal={onOpenOvsUploadModal}
+          onDeleteReport={onDeleteOvsReport}
+          onOpenOvsMap={onOpenOvsMap}
+          onFocusMunicipality={onFocusOvsMunicipality}
+        />
+      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

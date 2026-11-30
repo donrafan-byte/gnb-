@@ -598,7 +598,7 @@ service cloud.firestore {
         && data.entidad in [
           'sesion', 'perfil', 'commission', 'incident', 'patrolPoint',
           'gangZone', 'friendlyForce', 'zoneUnit', 'wantedRecord', 'verificationLog',
-          'shiftHandover', 'acceso', 'codigo_secreto'
+          'shiftHandover', 'ovsWeeklyReport', 'acceso', 'codigo_secreto'
         ]
         && data.entidadId is string && data.entidadId.size() <= 128
         && data.resumen is string && data.resumen.size() >= 2 && data.resumen.size() <= 300
@@ -640,6 +640,95 @@ service cloud.firestore {
         && (!('recibidoPor' in data) || (data.recibidoPor is string && data.recibidoPor.size() <= 120))
         && (!('recibidoPorUid' in data) || (data.recibidoPorUid is string && (data.recibidoPorUid == '' || isValidId(data.recibidoPorUid))))
         && (!('recibidoAt' in data) || data.recibidoAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOvsReportId(reportId) {
+      return reportId is string
+        && reportId.size() == 11
+        && reportId.matches('^[0-9]{4}_SEM_[0-9]{2}$');
+    }
+
+    function isValidOvsRank(rankObj) {
+      return rankObj is map
+        && rankObj.keys().hasAll(['rank', 'count', 'pct', 'nationalTotal'])
+        && rankObj.keys().hasOnly(['rank', 'count', 'pct', 'nationalTotal'])
+        && rankObj.rank is int && rankObj.rank >= 0 && rankObj.rank <= 30
+        && rankObj.count is int && rankObj.count >= 0 && rankObj.count <= 1000000
+        && rankObj.pct is number && rankObj.pct >= 0 && rankObj.pct <= 100
+        && rankObj.nationalTotal is int && rankObj.nationalTotal >= 0 && rankObj.nationalTotal <= 5000000;
+    }
+
+    function isValidOvsMultiYearTotal(tot) {
+      return tot is map
+        && tot.keys().hasAll(['y0', 'y1', 'y2', 'varY0vsY2', 'varY1vsY2'])
+        && tot.keys().hasOnly(['y0', 'y1', 'y2', 'varY0vsY2', 'varY1vsY2'])
+        && tot.y0 is int && tot.y0 >= 0 && tot.y0 <= 1000000
+        && tot.y1 is int && tot.y1 >= 0 && tot.y1 <= 1000000
+        && tot.y2 is int && tot.y2 >= 0 && tot.y2 <= 1000000
+        && tot.varY0vsY2 is number && tot.varY0vsY2 >= -10000 && tot.varY0vsY2 <= 100000
+        && tot.varY1vsY2 is number && tot.varY1vsY2 >= -10000 && tot.varY1vsY2 <= 100000;
+    }
+
+    function isValidOvsWeeklyBlock(blk) {
+      return blk is map
+        && blk.keys().hasAll(['prevLabel', 'currLabel', 'caption', 'rows', 'total'])
+        && blk.keys().hasOnly(['prevLabel', 'currLabel', 'caption', 'rows', 'total'])
+        && blk.prevLabel is string && blk.prevLabel.size() <= 32
+        && blk.currLabel is string && blk.currLabel.size() <= 32
+        && blk.caption is string && blk.caption.size() <= 160
+        && blk.rows is list && blk.rows.size() <= 15
+        && blk.total is map
+        && blk.total.keys().hasAll(['prev', 'curr', 'varPct', 'diffAbs'])
+        && blk.total.keys().hasOnly(['prev', 'curr', 'varPct', 'diffAbs'])
+        && blk.total.prev is int && blk.total.prev >= 0 && blk.total.prev <= 100000
+        && blk.total.curr is int && blk.total.curr >= 0 && blk.total.curr <= 100000
+        && blk.total.varPct is number && blk.total.varPct >= -10000 && blk.total.varPct <= 100000
+        && blk.total.diffAbs is int && blk.total.diffAbs >= -100000 && blk.total.diffAbs <= 100000;
+    }
+
+    function isValidOvsWeeklyReport(data, reportId) {
+      return isValidOvsReportId(reportId)
+        && data.keys().hasAll([
+          'ownerId', 'uploadedBy', 'year', 'weekNumber', 'weekLabel',
+          'dateRange', 'accumulatedRange', 'sourceFileName',
+          'nationalGeneral', 'nationalHomicide', 'comparisonYears',
+          'multiYearIndicators', 'multiYearTotal', 'municipalities',
+          'weeklyYoY', 'weeklyWoW', 'characterization',
+          'cuadrantePrevYear', 'cuadranteCurrYear', 'cuadranteTables',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'uploadedBy', 'year', 'weekNumber', 'weekLabel',
+          'dateRange', 'accumulatedRange', 'sourceFileName',
+          'nationalGeneral', 'nationalHomicide', 'comparisonYears',
+          'multiYearIndicators', 'multiYearTotal', 'municipalities',
+          'weeklyYoY', 'weeklyWoW', 'characterization',
+          'cuadrantePrevYear', 'cuadranteCurrYear', 'cuadranteTables',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.uploadedBy is string && data.uploadedBy.size() >= 2 && data.uploadedBy.size() <= 120
+        && data.year is int && data.year >= 2020 && data.year <= 2100
+        && data.weekNumber is int && data.weekNumber >= 1 && data.weekNumber <= 53
+        && data.weekLabel is string && data.weekLabel.size() >= 8 && data.weekLabel.size() <= 24
+        && data.dateRange is string && data.dateRange.size() >= 3 && data.dateRange.size() <= 80
+        && data.accumulatedRange is string && data.accumulatedRange.size() >= 3 && data.accumulatedRange.size() <= 80
+        && data.sourceFileName is string && data.sourceFileName.size() >= 3 && data.sourceFileName.size() <= 160
+        && isValidOvsRank(data.nationalGeneral)
+        && isValidOvsRank(data.nationalHomicide)
+        && data.comparisonYears is list && data.comparisonYears.size() == 3
+        && data.comparisonYears[0] is int && data.comparisonYears[1] is int && data.comparisonYears[2] is int
+        && data.multiYearIndicators is list && data.multiYearIndicators.size() <= 15
+        && isValidOvsMultiYearTotal(data.multiYearTotal)
+        && data.municipalities is list && data.municipalities.size() <= 25
+        && isValidOvsWeeklyBlock(data.weeklyYoY)
+        && isValidOvsWeeklyBlock(data.weeklyWoW)
+        && data.characterization is list && data.characterization.size() <= 10
+        && data.cuadrantePrevYear is int && data.cuadrantePrevYear >= 2019 && data.cuadrantePrevYear <= 2100
+        && data.cuadranteCurrYear is int && data.cuadranteCurrYear >= 2020 && data.cuadranteCurrYear <= 2100
+        && data.cuadranteTables is list && data.cuadranteTables.size() <= 15
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1299,6 +1388,27 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && canWriteAuditAction(incoming().accion);
       allow update, delete: if false;
+    }
+
+    // Weekly Official OVS Citizen Security Reports (Partitioned strictly by YYYY_SEM_WW)
+    match /ovsWeeklyReports/{reportId} {
+      allow get: if isVerified() && isValidOvsReportId(reportId) && isAuthorizedOfficer();
+      allow list: if isVerified() && isAuthorizedOfficer();
+      allow create: if isVerified()
+        && isValidOvsWeeklyReport(incoming(), reportId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && canEditCatalogs();
+      allow update: if isVerified()
+        && isValidOvsWeeklyReport(incoming(), reportId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().year == existing().year
+        && incoming().weekNumber == existing().weekNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && canEditCatalogs();
+      allow delete: if isVerified() && isValidOvsReportId(reportId) && isAdmin();
     }
   }
 }

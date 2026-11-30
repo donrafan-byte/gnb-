@@ -244,21 +244,21 @@ const HELP_SECTIONS: HelpSection[] = [
   },
   {
     id: 'criminalidad',
-    title: 'Homicidios, Criminalidad Rural y Delitos Ambientales',
+    title: 'Homicidios, Seguridad Ciudadana y Delitos Ambientales',
     shortTitle: 'Delitos y Ambiente',
     summary:
-      'Mapa de incidencia delictiva con registro de homicidios, hechos violentos, delitos rurales/lacustres y delitos ambientales.',
+      'Mapa de incidencia delictiva con formularios adaptativos según el delito: drogas, armas de fuego, solicitados, delitos recurrentes de seguridad ciudadana, homicidios y ambiente.',
     icon: Flame,
     accentClass: 'text-red-400 bg-red-500/15 border-red-500/30',
     navTab: 'criminalidad',
     navLabel: 'Ir a Criminalidad',
     steps: [
-      'Registra novedades clasificadas por categoría: Homicidios / Delitos Graves (homicidio, femicidio, lesiones graves, enfrentamiento, secuestro, extorsión), Criminalidad Rural/Lacustre (abigeato, piratería lacustre, hurto de vehículos) y Delitos Ambientales (tala ilegal, incendio forestal, minería ilegal, contaminación hídrica, tráfico de fauna y desechos tóxicos).',
-      'Asigna la severidad (Crítica, Alta, Media, Baja) y actualiza el estado del caso (Activa, En Atención o Cerrada) conforme avanza la actuación.',
-      'Utiliza los filtros por categoría, severidad o buscador de texto para analizar zonas críticas y presiona "Ubicar en Mapa" para saltar al sitio exacto.',
+      'Registra novedades clasificadas por categoría: Seguridad Ciudadana (drogas, porte ilícito de arma de fuego, persona solicitada, robo, hurto genérico, robo/hurto de vehículos, extorsión, violencia de género, lesiones, estafa, material estratégico, contrabando de combustible, abigeato, entre otros), Homicidios / Delitos Graves y Delitos Ambientales.',
+      'El formulario se adapta automáticamente al delito seleccionado: para Drogas solicita tipo de sustancia, presentación y peso (g/kg); para Arma de Fuego solicita tipo, marca, calibre, si posee o no munición y cantidad; para Persona Solicitada solicita nombre, cédula, tribunal y causa/expediente.',
+      'Asigna la severidad (Crítica, Alta, Media, Baja), actualiza el estado del caso y utiliza los filtros por categoría o Cuadrante de Paz para analizar zonas críticas.',
       'Abre la subpestaña "Mapa de Calor" en Criminalidad (o activa la capa "Mapa de Calor" en el Mapa Operativo) para visualizar la densidad térmica de incidentes por ventana de tiempo (24h, 7d, 30d, 90d o histórico) y reproducir su evolución cronológica.',
     ],
-    keywords: ['homicidio', 'femicidio', 'delito', 'criminalidad', 'ambiental', 'tala', 'incendio', 'abigeato', 'pirateria', 'secuestro', 'extorsion', 'mapa de calor', 'densidad', 'heatmap', 'evolucion'],
+    keywords: ['homicidio', 'femicidio', 'seguridad ciudadana', 'droga', 'arma', 'municion', 'solicitado', 'tribunal', 'causa', 'delito', 'criminalidad', 'ambiental', 'abigeato', 'extorsion', 'mapa de calor', 'heatmap'],
   },
   {
     id: 'manifestaciones',

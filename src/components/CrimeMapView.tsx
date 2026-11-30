@@ -662,7 +662,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
               }`}
             >
               <div className="flex items-center justify-between text-xs text-amber-300 font-semibold">
-                <span>Seguridad Ciudadana y Rural</span>
+                <span>Seguridad Ciudadana</span>
                 <Flame className="w-4 h-4" />
               </div>
               <div className="font-mono-tabular text-2xl font-bold text-white mt-1.5">
@@ -807,7 +807,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                     { id: 'orden_publico', label: `Protestas / Cierres (${stats.publicOrderCount})` },
                     { id: 'vial', label: `Seguridad Vial (${stats.vialCount})` },
                     { id: 'violento', label: `Homicidios / Graves (${stats.violentCount})` },
-                    { id: 'seguridad', label: `Rural (${stats.securityCount})` },
+                    { id: 'seguridad', label: `Seguridad Ciudadana (${stats.securityCount})` },
                     { id: 'ambiental', label: `Ambiental (${stats.environmentalCount})` },
                   ] as const
                 ).map((cat) => (
@@ -864,7 +864,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Seguridad Ciudadana y Rural">
+                <optgroup label="Seguridad Ciudadana">
                   {SECURITY_INCIDENT_TYPES.map((k) => (
                     <option key={k} value={k}>
                       {INCIDENT_TYPE_LABELS[k]}
@@ -949,11 +949,24 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                       (inc.lesionados ?? 0) > 0 ||
                       (inc.vehiculosInvolucrados ?? 0) > 0 ||
                       (inc.personasConcentradas ?? 0) > 0 ||
+                      (inc.detenidosCount ?? 0) > 0 ||
                       Boolean(inc.pasoHabilitado) ||
                       Boolean(inc.servicioPublico) ||
                       Boolean(inc.viaAfectada) ||
                       Boolean(inc.causaProbable) ||
-                      Boolean(inc.placasInvolucradas);
+                      Boolean(inc.placasInvolucradas) ||
+                      Boolean(inc.drogaTipo) ||
+                      Boolean(inc.drogaPresentacion) ||
+                      (inc.drogaPeso ?? 0) > 0 ||
+                      Boolean(inc.armaTipo) ||
+                      Boolean(inc.armaMarca) ||
+                      Boolean(inc.armaCalibre) ||
+                      typeof inc.armaConMunicion === 'boolean' ||
+                      Boolean(inc.solicitadoNombre) ||
+                      Boolean(inc.solicitadoTribunal) ||
+                      Boolean(inc.solicitadoCausa) ||
+                      Boolean(inc.vehiculoDetalle) ||
+                      Boolean(inc.bienesAfectados);
 
                     return (
                       <tr key={inc.id} className="hover:bg-[#161F2C]/70 transition-colors">
@@ -1060,13 +1073,85 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                                       Fallecidos: {inc.fallecidos}
                                     </span>
                                   )}
+                                  {inc.drogaTipo && (
+                                    <span className="text-emerald-300">
+                                      Droga: <strong>{inc.drogaTipo}</strong>
+                                      {inc.drogaPresentacion ? ` (${inc.drogaPresentacion})` : ''}
+                                    </span>
+                                  )}
+                                  {typeof inc.drogaPeso === 'number' && inc.drogaPeso > 0 && (
+                                    <span className="text-emerald-200 font-mono-tabular font-semibold">
+                                      Peso: {inc.drogaPeso} {inc.drogaUnidad || 'g'}
+                                      {typeof inc.drogaCantidad === 'number' && inc.drogaCantidad > 0
+                                        ? ` · ${inc.drogaCantidad} unid.`
+                                        : ''}
+                                    </span>
+                                  )}
+                                  {(inc.armaTipo || inc.armaMarca || inc.armaCalibre) && (
+                                    <span className="text-orange-300">
+                                      Arma:{' '}
+                                      <strong>
+                                        {[inc.armaTipo, inc.armaMarca, inc.armaCalibre]
+                                          .filter(Boolean)
+                                          .join(' ')}
+                                      </strong>
+                                      {inc.armaSerial ? ` · Ser: ${inc.armaSerial}` : ''}
+                                    </span>
+                                  )}
+                                  {typeof inc.armaConMunicion === 'boolean' && (
+                                    <span className="text-orange-200 font-mono-tabular">
+                                      {inc.armaConMunicion
+                                        ? `Con munición (${inc.armaCantidadMunicion ?? 0} cart.)`
+                                        : 'Sin munición'}
+                                    </span>
+                                  )}
+                                  {(inc.solicitadoNombre || inc.solicitadoCedula) && (
+                                    <span className="text-indigo-200">
+                                      Solicitado:{' '}
+                                      <strong>
+                                        {inc.solicitadoNombre || 'N/D'}
+                                        {inc.solicitadoCedula ? ` (${inc.solicitadoCedula})` : ''}
+                                      </strong>
+                                    </span>
+                                  )}
+                                  {inc.solicitadoTribunal && (
+                                    <span className="text-indigo-300">
+                                      Tribunal: <strong>{inc.solicitadoTribunal}</strong>
+                                    </span>
+                                  )}
+                                  {inc.solicitadoCausa && (
+                                    <span className="text-indigo-200">
+                                      Causa: {inc.solicitadoCausa}
+                                      {inc.solicitadoFechaOrden
+                                        ? ` (${inc.solicitadoFechaOrden})`
+                                        : ''}
+                                    </span>
+                                  )}
+                                  {inc.vehiculoDetalle && (
+                                    <span className="text-amber-200">
+                                      Vehículo: <strong>{inc.vehiculoDetalle}</strong>
+                                    </span>
+                                  )}
+                                  {inc.bienesAfectados && (
+                                    <span className="text-amber-200">
+                                      Bienes/Incaut.: {inc.bienesAfectados}
+                                    </span>
+                                  )}
+                                  {typeof inc.detenidosCount === 'number' &&
+                                    inc.detenidosCount > 0 && (
+                                      <span className="text-amber-300 font-mono-tabular font-semibold">
+                                        Aprehendidos: {inc.detenidosCount}
+                                      </span>
+                                    )}
                                   {inc.causaProbable && (
                                     <span className="text-slate-300">
                                       {cat === 'orden_publico'
                                         ? 'Motivo:'
                                         : cat === 'violento'
                                           ? 'Móvil/Arma:'
-                                          : 'Causa:'}{' '}
+                                          : cat === 'seguridad'
+                                            ? 'Modalidad:'
+                                            : 'Causa:'}{' '}
                                       {inc.causaProbable}
                                     </span>
                                   )}
@@ -1742,7 +1827,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                   <option value="violento">Homicidios y Delitos Graves</option>
                   <option value="vial">Seguridad Vial / Tránsito</option>
                   <option value="orden_publico">Manifestaciones y Cierres</option>
-                  <option value="seguridad">Seguridad Ciudadana y Rural</option>
+                  <option value="seguridad">Seguridad Ciudadana</option>
                   <option value="ambiental">Delitos Ambientales</option>
                 </select>
               </div>

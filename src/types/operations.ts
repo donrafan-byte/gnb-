@@ -239,13 +239,24 @@ export type IncidentType =
   | 'lesiones_graves'
   | 'enfrentamiento'
   | 'secuestro'
-  // Seguridad Ciudadana y Rural
-  | 'extorsion'
-  | 'abigeato'
-  | 'pirateria_lacustre'
+  // Seguridad Ciudadana (Delitos más recurrentes en Venezuela)
+  | 'posesion_trafico_drogas'
+  | 'porte_ilicito_arma'
+  | 'persona_solicitada'
   | 'robo'
+  | 'hurto_generico'
   | 'hurto_vehiculo'
+  | 'extorsion'
+  | 'violencia_genero'
+  | 'lesiones_personales'
+  | 'estafa_delito_informatico'
+  | 'hurto_material_estrategico'
+  | 'contrabando_combustible'
+  | 'abigeato'
   | 'trafico'
+  | 'resistencia_autoridad'
+  | 'usurpacion_invasion'
+  | 'pirateria_lacustre'
   | 'sospechoso'
   // Seguridad Vial y Accidentes de Tránsito
   | 'accidente_colision'
@@ -267,6 +278,8 @@ export type IncidentType =
   | 'cierre_via_servicios'
   | 'cierre_via_gremial'
   | 'falla_servicio_critico';
+
+export type DrugWeightUnit = 'g' | 'kg';
 
 export type IncidentCategoryGroup =
   | 'violento'
@@ -478,6 +491,29 @@ export interface Incident {
   servicioPublico?: string;
   personasConcentradas?: number;
   pasoHabilitado?: RoadAccessStatus;
+  detenidosCount?: number;
+  // Ficha Drogas
+  drogaTipo?: string;
+  drogaPresentacion?: string;
+  drogaPeso?: number;
+  drogaUnidad?: DrugWeightUnit;
+  drogaCantidad?: number;
+  // Ficha Arma de Fuego
+  armaTipo?: string;
+  armaMarca?: string;
+  armaCalibre?: string;
+  armaSerial?: string;
+  armaConMunicion?: boolean;
+  armaCantidadMunicion?: number;
+  // Ficha Persona Solicitada
+  solicitadoNombre?: string;
+  solicitadoCedula?: string;
+  solicitadoTribunal?: string;
+  solicitadoCausa?: string;
+  solicitadoFechaOrden?: string;
+  // Ficha Vehículos / Bienes / Mercancía
+  vehiculoDetalle?: string;
+  bienesAfectados?: string;
   fotoDataUrl?: string;
   fotoCoordenadas?: string;
   createdAt?: Timestamp;
@@ -796,12 +832,23 @@ export const TRAFFIC_INCIDENT_TYPES: IncidentType[] = [
 ];
 
 export const SECURITY_INCIDENT_TYPES: IncidentType[] = [
-  'extorsion',
-  'abigeato',
-  'pirateria_lacustre',
+  'posesion_trafico_drogas',
+  'porte_ilicito_arma',
+  'persona_solicitada',
   'robo',
+  'hurto_generico',
   'hurto_vehiculo',
+  'extorsion',
+  'violencia_genero',
+  'lesiones_personales',
+  'estafa_delito_informatico',
+  'hurto_material_estrategico',
+  'contrabando_combustible',
+  'abigeato',
   'trafico',
+  'resistencia_autoridad',
+  'usurpacion_invasion',
+  'pirateria_lacustre',
   'sospechoso',
 ];
 
@@ -853,13 +900,24 @@ export const INCIDENT_TYPE_LABELS: Record<IncidentType, string> = {
   lesiones_graves: 'Lesiones Graves / Herido por Arma',
   enfrentamiento: 'Enfrentamiento / Detonaciones',
   secuestro: 'Secuestro / Privación Ilegítima',
-  // Seguridad Ciudadana y Rural
-  extorsion: 'Extorsión / Cobro de Vacuna',
-  abigeato: 'Abigeato / Hurto de Ganado',
-  pirateria_lacustre: 'Piratería Lacustre',
-  robo: 'Robo / Hurto a Mano Armada',
+  // Seguridad Ciudadana (Delitos más recurrentes en Venezuela)
+  posesion_trafico_drogas: 'Drogas: Posesión / Microtráfico / Tráfico Ilícito',
+  porte_ilicito_arma: 'Arma de Fuego: Porte Ilícito / Incautación',
+  persona_solicitada: 'Persona Solicitada / Orden de Aprehensión (SIIPOL)',
+  robo: 'Robo Genérico / A Mano Armada',
+  hurto_generico: 'Hurto Genérico (Vivienda / Comercio / Local)',
   hurto_vehiculo: 'Robo / Hurto de Vehículo o Moto',
-  trafico: 'Tráfico Ilícito / Contrabando',
+  extorsion: 'Extorsión / Cobro de Vacuna',
+  violencia_genero: 'Violencia contra la Mujer / Violencia Intrafamiliar',
+  lesiones_personales: 'Lesiones Personales / Riña / Agresión Física',
+  estafa_delito_informatico: 'Estafa / Fraude / Delito Informático',
+  hurto_material_estrategico: 'Hurto de Material Estratégico (Cables / Transformadores)',
+  contrabando_combustible: 'Contrabando / Desvío de Combustible',
+  abigeato: 'Abigeato / Hurto de Ganado',
+  trafico: 'Contrabando / Tráfico Ilícito de Mercancía',
+  resistencia_autoridad: 'Resistencia a la Autoridad / Ultraje a Funcionario',
+  usurpacion_invasion: 'Invasión / Usurpación de Propiedad o Terreno',
+  pirateria_lacustre: 'Piratería Lacustre',
   sospechoso: 'Sujetos o Vehículo Sospechoso',
   // Seguridad Vial y Accidentes de Tránsito
   accidente_colision: 'Tránsito: Colisión / Choque de Vehículos',
@@ -881,6 +939,161 @@ export const INCIDENT_TYPE_LABELS: Record<IncidentType, string> = {
   manifestacion_violenta: 'Orden Público: Manifestación Violenta / Alteración',
   cierre_via_gremial: 'Orden Público: Tranca Gremial / Transporte / Productores',
   falla_servicio_critico: 'Servicios Públicos: Falla Crítica (Agua / Luz / Gas / Combustible)',
+};
+
+export const DRUG_TYPE_PRESETS: string[] = [
+  'Marihuana (Cannabis)',
+  'Cocaína (Clorhidrato)',
+  'Crack / Piedra',
+  'Basuco / Pasta Base',
+  'Crispy (Marihuana Genética)',
+  'Tusi (2C-B / Cocaína Rosada)',
+  'Éxtasis / Droga Sintética',
+  'Heroína',
+  'Psicotrópicos / Fármacos Controlados',
+];
+
+export const DRUG_PRESENTATION_PRESETS: string[] = [
+  'Envoltorios tipo cebollita',
+  'Panelas / Ladrillos compactados',
+  'Pitillos / Papeletas',
+  'Envoltorios de material sintético',
+  'Dediles (intraorgánico)',
+  'Bolsa plástica / A granel',
+  'Pastillas / Comprimidos',
+  'Frascos / Líquido',
+];
+
+export const FIREARM_TYPE_PRESETS: string[] = [
+  'Pistola',
+  'Revólver',
+  'Escopeta',
+  'Fusil / Carabina',
+  'Subametralladora',
+  'Arma de fabricación artesanal (Chopo)',
+  'Facsímil / Arma neumática',
+  'Granada / Artefacto explosivo',
+];
+
+export const FIREARM_BRAND_PRESETS: string[] = [
+  'Glock',
+  'Beretta / Prieto Beretta',
+  'Taurus',
+  'Smith & Wesson',
+  'Browning',
+  'Sig Sauer',
+  'Colt',
+  'Ruger',
+  'CZ',
+  'Tanfoglio',
+  'Maverick / Mossberg',
+  'Covavenca',
+  'Sin marca visible / Artesanal',
+];
+
+export const FIREARM_CALIBER_PRESETS: string[] = [
+  '9mm',
+  '.38',
+  '.380',
+  '.40',
+  '.45',
+  'Cal. 12 (Escopeta)',
+  'Cal. 16 (Escopeta)',
+  'Cal. 20 (Escopeta)',
+  '7.62x39mm',
+  '7.62x51mm',
+  '5.56x45mm',
+  '.22',
+  '.357 Magnum',
+];
+
+export const VENEZUELA_COURT_PRESETS: string[] = [
+  'Tribunal 1ro de Control — Circuito Judicial Penal Trujillo',
+  'Tribunal 2do de Control — Extensión Valera',
+  'Tribunal 3ro de Control — Circuito Judicial Penal Trujillo',
+  'Tribunal 4to de Control — Circuito Judicial Penal Trujillo',
+  'Tribunal de Juicio — Circuito Judicial Penal Trujillo',
+  'Tribunal de Ejecución — Circuito Judicial Penal Trujillo',
+  'Tribunal de Control con Competencia en Violencia contra la Mujer',
+  'Tribunal de Responsabilidad Penal del Adolescente',
+  'Juzgado Militar de Control',
+  'CICPC / SIIPOL — Requerimiento Policial Activo',
+];
+
+export const SECURITY_MODUS_PRESETS: Partial<Record<IncidentType, string[]>> = {
+  robo: [
+    'Robo a mano armada (arma de fuego)',
+    'Robo con arma blanca',
+    'Arrebato en motocicleta (motochorro)',
+    'Robo a transporte público / pasajeros',
+    'Robo en vivienda / comercio con sometimiento',
+  ],
+  hurto_generico: [
+    'Escalamiento / Fractura de cerradura',
+    'Hurto en local comercial',
+    'Hurto en residencia aprovechando ausencia',
+    'Carterismo / Descuido en vía pública',
+  ],
+  hurto_vehiculo: [
+    'Robo a mano armada / Despojo en vía',
+    'Hurto de vehículo/moto estacionado',
+    'Desvalijamiento / Venta de autopartes',
+    'Recuperación de vehículo solicitado en procedimiento',
+  ],
+  extorsion: [
+    'Llamada / Mensajes WhatsApp amenazantes',
+    'Cobro de vacuna a comerciante o productor',
+    'Amenaza con artefacto explosivo o detonaciones',
+    'Entrega controlada / Aprehensión en flagrancia',
+  ],
+  violencia_genero: [
+    'Violencia física / Agresión doméstica',
+    'Violencia psicológica / Amenazas de muerte',
+    'Incumplimiento de medida de protección',
+    'Acoso / Hostigamiento reiterado',
+  ],
+  lesiones_personales: [
+    'Riña con arma blanca / objeto contundente',
+    'Agresión física en vía pública o local',
+    'Lesiones por proyectil de arma de fuego',
+  ],
+  estafa_delito_informatico: [
+    'Falso pago móvil / Comprobante adulterado',
+    'Suplantación de identidad por WhatsApp / Redes',
+    'Venta fraudulenta de divisas o vehículos',
+    'Phishing / Captación indebida de datos bancarios',
+  ],
+  hurto_material_estrategico: [
+    'Corte y hurto de cableado eléctrico / CANTV',
+    'Hurto de transformador / componentes CORPOELEC',
+    'Sustracción de tubería / válvulas de agua o gas',
+    'Tráfico ilícito de chatarra ferrosa / cobre',
+  ],
+  contrabando_combustible: [
+    'Almacenamiento clandestino en envases plásticos',
+    'Transporte ilegal en tanque modificado / pimpinas',
+    'Desvío en estación de servicio',
+  ],
+  abigeato: [
+    'Sustracción nocturna de ganado en finca',
+    'Beneficio clandestino de semovientes',
+    'Transporte de carne/ganado sin guía INSAI',
+  ],
+  trafico: [
+    'Mercancía sin documentación fiscal / SENIAT',
+    'Contrabando de extracción / introducción',
+    'Acopio ilegal de productos regulados',
+  ],
+  resistencia_autoridad: [
+    'Desacato a voz de alto en punto de control (PAC)',
+    'Agresión verbal o física contra comisión GNB',
+    'Fuga de procedimiento policial',
+  ],
+  usurpacion_invasion: [
+    'Ocupación ilegal de vivienda o local',
+    'Invasión de predio agrícola o terreno privado',
+    'Toma de instalaciones públicas o privadas',
+  ],
 };
 
 export const ROAD_ACCESS_STATUS_LABELS: Record<RoadAccessStatus, string> = {

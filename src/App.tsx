@@ -2589,14 +2589,28 @@ export default function App() {
         (payload.personasConcentradas ?? 0) > 0 ? `~${payload.personasConcentradas} pers.` : '',
         (payload.fallecidos ?? 0) > 0 ? `Fallecidos: ${payload.fallecidos}` : '',
         (payload.lesionados ?? 0) > 0 ? `Lesionados: ${payload.lesionados}` : '',
+        payload.drogaTipo
+          ? `Droga: ${payload.drogaTipo}${payload.drogaPeso ? ` (${payload.drogaPeso}${payload.drogaUnidad || 'g'})` : ''}`
+          : '',
+        payload.armaMarca || payload.armaCalibre
+          ? `Arma: ${[payload.armaTipo, payload.armaMarca, payload.armaCalibre].filter(Boolean).join(' ')}${payload.armaConMunicion ? ` · ${payload.armaCantidadMunicion ?? 0} cart.` : ' · Sin munición'}`
+          : '',
+        payload.solicitadoTribunal
+          ? `Solicitado: ${payload.solicitadoCedula || payload.solicitadoNombre || ''} (${payload.solicitadoTribunal})`
+          : '',
+        (payload.detenidosCount ?? 0) > 0 ? `Aprehendidos: ${payload.detenidosCount}` : '',
       ]
         .filter(Boolean)
         .join(' · ');
+      const auditResumen = `Registró novedad "${payload.titulo}" (${INCIDENT_TYPE_LABELS[payload.tipo]}) en ${payload.municipio} · ${payload.sector}${extraMeta ? ` (${extraMeta})` : ''}.`.slice(
+        0,
+        300
+      );
       void writeAuditLog({
         accion: 'crear',
         entidad: 'incident',
         entidadId: id,
-        resumen: `Registró novedad "${payload.titulo}" (${INCIDENT_TYPE_LABELS[payload.tipo]}) en ${payload.municipio} · ${payload.sector}${extraMeta ? ` (${extraMeta})` : ''}.`,
+        resumen: auditResumen,
         severidad: isHighImpact ? 'sensible' : 'normal',
       });
       setMapMode('inspect');

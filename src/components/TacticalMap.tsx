@@ -2445,6 +2445,69 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                               )}
                           </div>
                         ) : null}
+                        {(inc.drogaTipo || (inc.drogaPeso ?? 0) > 0) && (
+                          <div className="text-[11px] bg-emerald-50 border border-emerald-200 rounded px-2 py-1 text-emerald-900">
+                            <span className="font-bold">Droga:</span> {inc.drogaTipo || 'Sustancia'}
+                            {inc.drogaPresentacion ? ` · ${inc.drogaPresentacion}` : ''}
+                            {typeof inc.drogaPeso === 'number' && inc.drogaPeso > 0
+                              ? ` · ${inc.drogaPeso} ${inc.drogaUnidad || 'g'}`
+                              : ''}
+                            {typeof inc.drogaCantidad === 'number' && inc.drogaCantidad > 0
+                              ? ` (${inc.drogaCantidad} unid.)`
+                              : ''}
+                          </div>
+                        )}
+                        {(inc.armaTipo || inc.armaMarca || inc.armaCalibre || typeof inc.armaConMunicion === 'boolean') && (
+                          <div className="text-[11px] bg-orange-50 border border-orange-200 rounded px-2 py-1 text-orange-950">
+                            <span className="font-bold">Arma:</span>{' '}
+                            {[inc.armaTipo, inc.armaMarca, inc.armaCalibre]
+                              .filter(Boolean)
+                              .join(' ')}
+                            {inc.armaSerial ? ` · Ser: ${inc.armaSerial}` : ''}
+                            {typeof inc.armaConMunicion === 'boolean'
+                              ? inc.armaConMunicion
+                                ? ` · Con munición (${inc.armaCantidadMunicion ?? 0} cart.)`
+                                : ' · Sin munición'
+                              : ''}
+                          </div>
+                        )}
+                        {(inc.solicitadoNombre || inc.solicitadoTribunal || inc.solicitadoCausa) && (
+                          <div className="text-[11px] bg-indigo-50 border border-indigo-200 rounded px-2 py-1 text-indigo-950 space-y-0.5">
+                            {(inc.solicitadoNombre || inc.solicitadoCedula) && (
+                              <div>
+                                <span className="font-bold">Solicitado:</span>{' '}
+                                {inc.solicitadoNombre || 'N/D'}
+                                {inc.solicitadoCedula ? ` (${inc.solicitadoCedula})` : ''}
+                              </div>
+                            )}
+                            {inc.solicitadoTribunal && (
+                              <div>
+                                <span className="font-bold">Tribunal:</span> {inc.solicitadoTribunal}
+                              </div>
+                            )}
+                            {inc.solicitadoCausa && (
+                              <div>
+                                <span className="font-bold">Causa:</span> {inc.solicitadoCausa}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {inc.vehiculoDetalle && (
+                          <div className="text-[11px] text-slate-700">
+                            <span className="font-semibold">Vehículo:</span> {inc.vehiculoDetalle}
+                          </div>
+                        )}
+                        {inc.bienesAfectados && (
+                          <div className="text-[11px] text-slate-700">
+                            <span className="font-semibold">Bienes / Incaut.:</span>{' '}
+                            {inc.bienesAfectados}
+                          </div>
+                        )}
+                        {typeof inc.detenidosCount === 'number' && inc.detenidosCount > 0 && (
+                          <div className="text-[11px] font-bold text-amber-800">
+                            Aprehendidos: {inc.detenidosCount}
+                          </div>
+                        )}
                         {inc.viaAfectada && (
                           <div className="text-[11px] text-slate-700">
                             <span className="font-semibold">Vía:</span> {inc.viaAfectada}
@@ -2457,14 +2520,16 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                                 ? 'Exigencia / Motivo:'
                                 : isTraffic
                                   ? 'Causa probable:'
-                                  : 'Móvil / Medio:'}
+                                  : isViolent
+                                    ? 'Móvil / Medio:'
+                                    : 'Modalidad:'}
                             </span>{' '}
                             {inc.causaProbable}
                           </div>
                         )}
                         {inc.placasInvolucradas && (
                           <div className="text-[11px] font-mono text-slate-700">
-                            <span className="font-sans font-semibold">Placas/Veh.:</span>{' '}
+                            <span className="font-sans font-semibold">Placas/Ref.:</span>{' '}
                             {inc.placasInvolucradas}
                           </div>
                         )}
@@ -3006,7 +3071,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80 inline-block" />
-                Novedad Rural
+                Seguridad Ciudadana
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-lime-400 inline-block" />

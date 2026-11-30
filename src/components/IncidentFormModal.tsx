@@ -1,7 +1,24 @@
 import React, { useMemo, useState } from 'react';
-import { Car, Crosshair, Flame, Leaf, Megaphone, Shield, Skull, X } from 'lucide-react';
 import {
+  Car,
+  Crosshair,
+  FileSearch,
+  Leaf,
+  Megaphone,
+  Pill,
+  Shield,
+  ShieldAlert,
+  Skull,
+  Target,
+  X,
+} from 'lucide-react';
+import {
+  DRUG_PRESENTATION_PRESETS,
+  DRUG_TYPE_PRESETS,
   ENVIRONMENTAL_INCIDENT_TYPES,
+  FIREARM_BRAND_PRESETS,
+  FIREARM_CALIBER_PRESETS,
+  FIREARM_TYPE_PRESETS,
   INCIDENT_SEVERITY_LABELS,
   INCIDENT_TYPE_LABELS,
   PUBLIC_ORDER_CAUSE_PRESETS,
@@ -9,11 +26,13 @@ import {
   PUBLIC_SERVICE_PRESETS,
   ROAD_ACCESS_STATUS_LABELS,
   SECURITY_INCIDENT_TYPES,
+  SECURITY_MODUS_PRESETS,
   TRAFFIC_CAUSE_PRESETS,
   TRAFFIC_INCIDENT_TYPES,
   TRUJILLO_MAIN_ROADS,
   TRUJILLO_MUNICIPALITIES,
   TRUJILLO_PARROQUIAS_BY_MUNICIPIO,
+  VENEZUELA_COURT_PRESETS,
   VIOLENT_CAUSE_PRESETS,
   VIOLENT_INCIDENT_TYPES,
   getIncidentCategory,
@@ -22,6 +41,7 @@ import {
   isTrafficIncidentType,
   isViolentIncidentType,
   type Commission,
+  type DrugWeightUnit,
   type Incident,
   type IncidentCategoryGroup,
   type IncidentSeverity,
@@ -59,9 +79,114 @@ const DEFAULT_TYPE_BY_CATEGORY: Record<IncidentCategoryGroup, IncidentType> = {
   vial: 'accidente_colision',
   violento: 'homicidio',
   orden_publico: 'cierre_via_servicios',
-  seguridad: 'extorsion',
+  seguridad: 'robo',
   ambiental: 'tala_ilegal',
 };
+
+const GOODS_CRIME_TYPES: IncidentType[] = [
+  'robo',
+  'hurto_generico',
+  'abigeato',
+  'hurto_material_estrategico',
+  'contrabando_combustible',
+  'trafico',
+  'pirateria_lacustre',
+  'estafa_delito_informatico',
+];
+
+function getGoodsFieldMeta(tipo: IncidentType): { label: string; placeholder: string } {
+  switch (tipo) {
+    case 'abigeato':
+      return {
+        label: 'Semovientes / Ganado Afectado o Recuperado',
+        placeholder: 'Ej. 6 reses bovinas (hierro XX), 2 equinos...',
+      };
+    case 'contrabando_combustible':
+      return {
+        label: 'Tipo y Cantidad de Combustible Incautado',
+        placeholder: 'Ej. 400 litros de gasolina en 8 envases plásticos de 50L',
+      };
+    case 'hurto_material_estrategico':
+      return {
+        label: 'Material Estratégico Afectado o Incautado',
+        placeholder: 'Ej. 150m de cable de cobre CANTV / Transformador 25kVA',
+      };
+    case 'trafico':
+      return {
+        label: 'Mercancía / Rubro de Contrabando',
+        placeholder: 'Ej. 40 bultos de mercancía seca / licores sin guía SENIAT',
+      };
+    case 'estafa_delito_informatico':
+      return {
+        label: 'Monto / Bien Afectado y Medio Digital',
+        placeholder: 'Ej. Estafa por $350 vía pago móvil falso / cuenta WhatsApp',
+      };
+    default:
+      return {
+        label: 'Objetos / Bienes Sustraídos o Recuperados',
+        placeholder: 'Ej. 2 teléfonos celulares, efectivo en divisas, mercancía...',
+      };
+  }
+}
+
+function getTitlePlaceholder(tipo: IncidentType): string {
+  switch (tipo) {
+    case 'posesion_trafico_drogas':
+      return 'Ej. Incautación de 18 envoltorios de marihuana en PAC Agua Viva';
+    case 'porte_ilicito_arma':
+      return 'Ej. Retención de pistola 9mm con 12 cartuchos en punto de control';
+    case 'persona_solicitada':
+      return 'Ej. Aprehensión de ciudadano solicitado por Tribunal 2do de Control';
+    case 'robo':
+      return 'Ej. Robo a mano armada a comercio en casco central de Valera';
+    case 'hurto_generico':
+      return 'Ej. Hurto por escalamiento en vivienda sector Plata III';
+    case 'hurto_vehiculo':
+      return 'Ej. Robo de motocicleta Bera SBR 150 en avenida Bolívar';
+    case 'extorsion':
+      return 'Ej. Amenaza extorsiva contra comerciante o productor agropecuario';
+    case 'violencia_genero':
+      return 'Ej. Atención a denuncia por violencia física intrafamiliar';
+    case 'lesiones_personales':
+      return 'Ej. Riña con lesionado por arma blanca en vía pública';
+    case 'estafa_delito_informatico':
+      return 'Ej. Denuncia por estafa mediante comprobante de pago móvil falso';
+    case 'hurto_material_estrategico':
+      return 'Ej. Aprehensión por corte y hurto de cableado eléctrico / CANTV';
+    case 'contrabando_combustible':
+      return 'Ej. Retención de 300 litros de gasolina sin permisología en Troncal 001';
+    case 'abigeato':
+      return 'Ej. Hurto de ganado bovino en finca sector El Dividive';
+    case 'cierre_via_servicios':
+    case 'manifestacion_pacifica':
+    case 'manifestacion_violenta':
+    case 'cierre_via_gremial':
+    case 'falla_servicio_critico':
+      return 'Ej. Cierre de Troncal 001 en Sabana de Mendoza por falta de agua potable';
+    case 'accidente_colision':
+    case 'accidente_volcamiento':
+    case 'accidente_arrollamiento':
+    case 'accidente_moto':
+    case 'obstruccion_vial':
+    case 'infraccion_vial_grave':
+      return 'Ej. Volcamiento de vehículo de carga en Troncal 001 sector Agua Santa';
+    case 'homicidio':
+    case 'femicidio':
+    case 'lesiones_graves':
+    case 'enfrentamiento':
+    case 'secuestro':
+      return 'Ej. Homicidio por arma de fuego en sector El Dividive';
+    case 'tala_ilegal':
+    case 'incendio_forestal':
+    case 'mineria_ilegal':
+    case 'contaminacion_hidrica':
+    case 'trafico_fauna':
+    case 'desechos_toxicos':
+      return 'Ej. Tala ilegal de bosque protector en cuenca rural';
+    default:
+      return 'Ej. Procedimiento de seguridad ciudadana en cuadrante de paz';
+  }
+}
 
 export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
   initialCoords,
@@ -84,7 +209,7 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
 
   const [titulo, setTitulo] = useState('');
   const [tipo, setTipo] = useState<IncidentType>(
-    defaultTipo ?? (inferredMode === 'lacustre' ? 'pirateria_lacustre' : 'extorsion')
+    defaultTipo ?? (inferredMode === 'lacustre' ? 'pirateria_lacustre' : 'robo')
   );
   const [severidad, setSeveridad] = useState<IncidentSeverity>(
     defaultTipo &&
@@ -139,6 +264,30 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
       : 'paso_parcial'
   );
 
+  // Adaptive Citizen Security Fields (Drugs, Firearms, Wanted Person, Vehicles, Goods)
+  const [detenidosCount, setDetenidosCount] = useState<string>('0');
+  const [drogaTipo, setDrogaTipo] = useState<string>('Marihuana (Cannabis)');
+  const [drogaPresentacion, setDrogaPresentacion] = useState<string>('Envoltorios tipo cebollita');
+  const [drogaPeso, setDrogaPeso] = useState<string>('');
+  const [drogaUnidad, setDrogaUnidad] = useState<DrugWeightUnit>('g');
+  const [drogaCantidad, setDrogaCantidad] = useState<string>('1');
+
+  const [armaTipo, setArmaTipo] = useState<string>('Pistola');
+  const [armaMarca, setArmaMarca] = useState<string>('');
+  const [armaCalibre, setArmaCalibre] = useState<string>('9mm');
+  const [armaSerial, setArmaSerial] = useState<string>('');
+  const [armaConMunicion, setArmaConMunicion] = useState<boolean>(true);
+  const [armaCantidadMunicion, setArmaCantidadMunicion] = useState<string>('');
+
+  const [solicitadoNombre, setSolicitadoNombre] = useState<string>('');
+  const [solicitadoCedula, setSolicitadoCedula] = useState<string>('');
+  const [solicitadoTribunal, setSolicitadoTribunal] = useState<string>('');
+  const [solicitadoCausa, setSolicitadoCausa] = useState<string>('');
+  const [solicitadoFechaOrden, setSolicitadoFechaOrden] = useState<string>('');
+
+  const [vehiculoDetalle, setVehiculoDetalle] = useState<string>('');
+  const [bienesAfectados, setBienesAfectados] = useState<string>('');
+
   const [fotoDataUrl, setFotoDataUrl] = useState('');
   const [fotoCoordenadas, setFotoCoordenadas] = useState('');
   const [locatingGps, setLocatingGps] = useState(false);
@@ -150,6 +299,13 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
   const isTraffic = isTrafficIncidentType(tipo);
   const isViolent = isViolentIncidentType(tipo);
   const isPublicOrder = isPublicOrderIncidentType(tipo);
+  const isSecurity = category === 'seguridad';
+  const isDrugs = tipo === 'posesion_trafico_drogas';
+  const isFirearm = tipo === 'porte_ilicito_arma';
+  const isWanted = tipo === 'persona_solicitada';
+  const isVehicleCrime = tipo === 'hurto_vehiculo';
+  const isGoodsCrime = GOODS_CRIME_TYPES.includes(tipo);
+  const isInjurySecurityCrime = tipo === 'violencia_genero' || tipo === 'lesiones_personales';
 
   const handleCategoryQuickSwitch = (nextCat: IncidentCategoryGroup) => {
     const nextTipo = DEFAULT_TYPE_BY_CATEGORY[nextCat];
@@ -166,6 +322,8 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
       setPasoHabilitado('cerrado_total');
       if (!servicioPublico) setServicioPublico('Agua Potable / Acueducto');
       if (personasConcentradas === '0') setPersonasConcentradas('40');
+    } else if (nextCat === 'seguridad') {
+      setSeveridad('alta');
     }
   };
 
@@ -256,6 +414,10 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
       0,
       Math.min(50000, Math.floor(Number(personasConcentradas) || 0))
     );
+    const cleanDetenidos = Math.max(
+      0,
+      Math.min(500, Math.floor(Number(detenidosCount) || 0))
+    );
 
     if (isTraffic || isViolent) {
       payload.fallecidos = cleanFallecidos;
@@ -273,6 +435,81 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
       payload.servicioPublico = servicioPublico.trim().slice(0, 80);
       payload.personasConcentradas = cleanPersonas;
       payload.pasoHabilitado = pasoHabilitado;
+    }
+
+    if (isDrugs) {
+      const parsedPeso = Number(String(drogaPeso).replace(',', '.'));
+      const cleanPeso =
+        Number.isFinite(parsedPeso) && parsedPeso > 0
+          ? Number(Math.min(1000000, parsedPeso).toFixed(2))
+          : 0;
+      const cleanDrogaCant = Math.max(
+        0,
+        Math.min(100000, Math.floor(Number(drogaCantidad) || 0))
+      );
+      if (drogaTipo.trim()) payload.drogaTipo = drogaTipo.trim().slice(0, 80);
+      if (drogaPresentacion.trim()) {
+        payload.drogaPresentacion = drogaPresentacion.trim().slice(0, 80);
+      }
+      if (cleanPeso > 0) {
+        payload.drogaPeso = cleanPeso === 0 ? 0 : cleanPeso;
+        payload.drogaUnidad = drogaUnidad;
+      }
+      if (cleanDrogaCant > 0) payload.drogaCantidad = cleanDrogaCant;
+      if (cleanDetenidos > 0) payload.detenidosCount = cleanDetenidos;
+    } else if (isFirearm) {
+      const cleanMunicion = armaConMunicion
+        ? Math.max(0, Math.min(50000, Math.floor(Number(armaCantidadMunicion) || 0)))
+        : 0;
+      if (armaTipo.trim()) payload.armaTipo = armaTipo.trim().slice(0, 60);
+      if (armaMarca.trim()) payload.armaMarca = armaMarca.trim().slice(0, 60);
+      if (armaCalibre.trim()) payload.armaCalibre = armaCalibre.trim().slice(0, 40);
+      if (armaSerial.trim()) payload.armaSerial = armaSerial.trim().slice(0, 60);
+      payload.armaConMunicion = armaConMunicion;
+      payload.armaCantidadMunicion = cleanMunicion;
+      if (cleanDetenidos > 0) payload.detenidosCount = cleanDetenidos;
+    } else if (isWanted) {
+      if (solicitadoNombre.trim()) {
+        payload.solicitadoNombre = solicitadoNombre.trim().slice(0, 120);
+      }
+      if (solicitadoCedula.trim()) {
+        payload.solicitadoCedula = solicitadoCedula.trim().slice(0, 24);
+      }
+      if (solicitadoTribunal.trim()) {
+        payload.solicitadoTribunal = solicitadoTribunal.trim().slice(0, 140);
+      }
+      if (solicitadoCausa.trim()) {
+        payload.solicitadoCausa = solicitadoCausa.trim().slice(0, 160);
+      }
+      if (solicitadoFechaOrden.trim()) {
+        payload.solicitadoFechaOrden = solicitadoFechaOrden.trim().slice(0, 40);
+      }
+      payload.detenidosCount = Math.max(1, cleanDetenidos);
+    } else if (isVehicleCrime) {
+      if (vehiculoDetalle.trim()) {
+        payload.vehiculoDetalle = vehiculoDetalle.trim().slice(0, 140);
+      }
+      if (placasInvolucradas.trim()) {
+        payload.placasInvolucradas = placasInvolucradas.trim().slice(0, 120);
+      }
+      if (causaProbable.trim()) {
+        payload.causaProbable = causaProbable.trim().slice(0, 140);
+      }
+      if (cleanDetenidos > 0) payload.detenidosCount = cleanDetenidos;
+    } else if (isSecurity) {
+      if (causaProbable.trim()) {
+        payload.causaProbable = causaProbable.trim().slice(0, 140);
+      }
+      if (isGoodsCrime && bienesAfectados.trim()) {
+        payload.bienesAfectados = bienesAfectados.trim().slice(0, 180);
+      }
+      if (isInjurySecurityCrime && cleanLesionados > 0) {
+        payload.lesionados = cleanLesionados;
+      }
+      if (placasInvolucradas.trim()) {
+        payload.placasInvolucradas = placasInvolucradas.trim().slice(0, 120);
+      }
+      if (cleanDetenidos > 0) payload.detenidosCount = cleanDetenidos;
     }
 
     setSaving(true);
@@ -303,7 +540,7 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
             ) : isEnvironmental ? (
               <Leaf className="w-5 h-5 text-lime-400" />
             ) : (
-              <Flame className="w-5 h-5 text-amber-400" />
+              <ShieldAlert className="w-5 h-5 text-amber-400" />
             )}
             <div>
               <h2 className="font-display text-xl font-bold text-white">
@@ -315,7 +552,7 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
                       ? 'Registrar Homicidio / Delito Grave contra las Personas'
                       : isEnvironmental
                         ? 'Registrar Delito Ambiental (Guardería Ambiental)'
-                        : 'Registrar Novedad en Mapa de Criminalidad'}
+                        : 'Registrar Novedad de Seguridad Ciudadana'}
               </h2>
               <p className="text-[11px] text-slate-400 font-mono-tabular">
                 Coordenadas: {Number.isFinite(numericLat) ? numericLat.toFixed(5) : '0'},{' '}
@@ -365,8 +602,8 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
                 },
                 {
                   id: 'seguridad',
-                  label: 'Rural',
-                  Icon: Flame,
+                  label: 'Seguridad Ciudadana',
+                  Icon: ShieldAlert,
                   activeClass: 'bg-amber-950/70 border-amber-400 text-amber-100',
                 },
                 {
@@ -381,14 +618,14 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
                 key={id}
                 type="button"
                 onClick={() => handleCategoryQuickSwitch(id)}
-                className={`flex items-center justify-center gap-1 px-2 py-2 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center justify-center gap-1 px-2 py-2 rounded-md border text-[11px] leading-tight font-semibold transition-colors cursor-pointer text-center ${
                   category === id
                     ? activeClass
                     : 'bg-[#0B1117] border-slate-800 text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
+                <span>{label}</span>
               </button>
             ))}
           </div>
@@ -400,17 +637,7 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
               required
               minLength={3}
               maxLength={120}
-              placeholder={
-                isPublicOrder
-                  ? 'Ej. Cierre de Troncal 001 en Sabana de Mendoza por falta de agua potable'
-                  : isTraffic
-                    ? 'Ej. Volcamiento de vehículo de carga en Troncal 001 sector Agua Santa'
-                    : isViolent
-                      ? 'Ej. Homicidio por arma de fuego en sector El Dividive'
-                      : isEnvironmental
-                        ? 'Ej. Tala ilegal de bosque protector en cuenca rural'
-                        : 'Ej. Detonaciones y amenaza extorsiva en finca ganadera'
-              }
+              placeholder={getTitlePlaceholder(tipo)}
               value={titulo}
               onChange={(e) => setTitulo(e.target.value)}
               className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
@@ -425,6 +652,13 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
                 onChange={(e) => setTipo(e.target.value as IncidentType)}
                 className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
               >
+                <optgroup label="Seguridad Ciudadana (Delitos Recurrentes)">
+                  {SECURITY_INCIDENT_TYPES.map((key) => (
+                    <option key={key} value={key}>
+                      {INCIDENT_TYPE_LABELS[key]}
+                    </option>
+                  ))}
+                </optgroup>
                 <optgroup label="Orden Público, Manifestaciones y Cierres de Vías">
                   {PUBLIC_ORDER_INCIDENT_TYPES.map((key) => (
                     <option key={key} value={key}>
@@ -441,13 +675,6 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
                 </optgroup>
                 <optgroup label="Homicidios y Delitos Graves contra las Personas">
                   {VIOLENT_INCIDENT_TYPES.map((key) => (
-                    <option key={key} value={key}>
-                      {INCIDENT_TYPE_LABELS[key]}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Seguridad Ciudadana y Rural">
-                  {SECURITY_INCIDENT_TYPES.map((key) => (
                     <option key={key} value={key}>
                       {INCIDENT_TYPE_LABELS[key]}
                     </option>
@@ -780,6 +1007,529 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
               <p className="text-[11px] text-sky-200/90 bg-sky-950/40 border border-sky-500/30 rounded px-2.5 py-1.5">
                 Al guardar, se abrirá automáticamente el formato oficial <strong>*EN PROCESO*</strong> listo para enviar por Telegram en 1 toque.
               </p>
+            </div>
+          )}
+
+          {/* Contextual Drugs Seizure Panel */}
+          {isDrugs && (
+            <div className="bg-emerald-950/35 border border-emerald-500/45 rounded-md p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-200">
+                <Pill className="w-4 h-4 text-emerald-400" />
+                Ficha de Incautación de Drogas / Sustancias Estupefacientes
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] text-emerald-200/85 mb-1">
+                    Tipo de Droga / Sustancia *
+                  </label>
+                  <input
+                    list="drug-types-list"
+                    type="text"
+                    required
+                    maxLength={80}
+                    placeholder="Ej. Marihuana, Cocaína, Crack, Tusi..."
+                    value={drogaTipo}
+                    onChange={(e) => setDrogaTipo(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-emerald-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                  <datalist id="drug-types-list">
+                    {DRUG_TYPE_PRESETS.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-emerald-200/85 mb-1">
+                    Presentación *
+                  </label>
+                  <input
+                    list="drug-presentations-list"
+                    type="text"
+                    required
+                    maxLength={80}
+                    placeholder="Ej. Envoltorios, Panelas, Pitillos, Dediles..."
+                    value={drogaPresentacion}
+                    onChange={(e) => setDrogaPresentacion(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-emerald-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                  <datalist id="drug-presentations-list">
+                    {DRUG_PRESENTATION_PRESETS.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-emerald-200/85 mb-1">
+                    Peso Total *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0.01}
+                    max={1000000}
+                    step="0.01"
+                    placeholder="Ej. 245.5"
+                    value={drogaPeso}
+                    onChange={(e) => setDrogaPeso(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-emerald-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-emerald-200/85 mb-1">
+                    Unidad de Peso
+                  </label>
+                  <select
+                    value={drogaUnidad}
+                    onChange={(e) => setDrogaUnidad(e.target.value as DrugWeightUnit)}
+                    className="w-full bg-[#0B1117] border border-emerald-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  >
+                    <option value="g">Gramos (g)</option>
+                    <option value="kg">Kilogramos (kg)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-emerald-200/85 mb-1">
+                    Cantidad (Unid.)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    placeholder="Ej. 14"
+                    value={drogaCantidad}
+                    onChange={(e) => setDrogaCantidad(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-emerald-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-amber-200/90 mb-1">
+                    Aprehendidos
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={detenidosCount}
+                    onChange={(e) => setDetenidosCount(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-600/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-amber-200"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Contextual Firearm Seizure / Unlawful Carry Panel */}
+          {isFirearm && (
+            <div className="bg-orange-950/35 border border-orange-500/45 rounded-md p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-orange-200">
+                <Target className="w-4 h-4 text-orange-400" />
+                Ficha de Arma de Fuego (Porte Ilícito / Incautación)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-orange-200/85 mb-1">
+                    Tipo de Arma *
+                  </label>
+                  <input
+                    list="firearm-types-list"
+                    type="text"
+                    required
+                    maxLength={60}
+                    placeholder="Ej. Pistola, Revólver, Escopeta..."
+                    value={armaTipo}
+                    onChange={(e) => setArmaTipo(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-orange-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-orange-400"
+                  />
+                  <datalist id="firearm-types-list">
+                    {FIREARM_TYPE_PRESETS.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-orange-200/85 mb-1">
+                    Marca *
+                  </label>
+                  <input
+                    list="firearm-brands-list"
+                    type="text"
+                    required
+                    maxLength={60}
+                    placeholder="Ej. Glock, Beretta, Taurus, Artesanal..."
+                    value={armaMarca}
+                    onChange={(e) => setArmaMarca(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-orange-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-orange-400"
+                  />
+                  <datalist id="firearm-brands-list">
+                    {FIREARM_BRAND_PRESETS.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-orange-200/85 mb-1">
+                    Calibre *
+                  </label>
+                  <input
+                    list="firearm-calibers-list"
+                    type="text"
+                    required
+                    maxLength={40}
+                    placeholder="Ej. 9mm, .38, Cal. 12..."
+                    value={armaCalibre}
+                    onChange={(e) => setArmaCalibre(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-orange-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white focus:outline-none focus:border-orange-400"
+                  />
+                  <datalist id="firearm-calibers-list">
+                    {FIREARM_CALIBER_PRESETS.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+                <div>
+                  <label className="block text-[11px] text-orange-200/85 mb-1">
+                    ¿Con o Sin Munición?
+                  </label>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setArmaConMunicion(true)}
+                      className={`py-1.5 px-2 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        armaConMunicion
+                          ? 'bg-orange-600/80 border-orange-400 text-white'
+                          : 'bg-[#0B1117] border-slate-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Con munición
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArmaConMunicion(false);
+                        setArmaCantidadMunicion('0');
+                      }}
+                      className={`py-1.5 px-2 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        !armaConMunicion
+                          ? 'bg-slate-700 border-slate-400 text-white'
+                          : 'bg-[#0B1117] border-slate-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Sin munición
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-orange-200/85 mb-1">
+                    Cant. Municiones {armaConMunicion ? '*' : ''}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50000}
+                    required={armaConMunicion}
+                    disabled={!armaConMunicion}
+                    placeholder={armaConMunicion ? 'Ej. 12 cartuchos' : '0'}
+                    value={armaConMunicion ? armaCantidadMunicion : '0'}
+                    onChange={(e) => setArmaCantidadMunicion(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-orange-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white disabled:opacity-45"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-orange-200/85 mb-1">
+                    Serial del Arma (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    placeholder="Ej. ABC1234 o Devastado"
+                    value={armaSerial}
+                    onChange={(e) => setArmaSerial(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-orange-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-amber-200/90 mb-1">
+                    Aprehendidos
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={detenidosCount}
+                    onChange={(e) => setDetenidosCount(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-600/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-amber-200"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Contextual Wanted Person (SIIPOL / Court Order) Panel */}
+          {isWanted && (
+            <div className="bg-indigo-950/40 border border-indigo-500/45 rounded-md p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-200">
+                <FileSearch className="w-4 h-4 text-indigo-400" />
+                Ficha de Persona Solicitada (SIIPOL / Requerimiento Judicial)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] text-indigo-200/85 mb-1">
+                    Nombre y Apellido del Solicitado *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    placeholder="Ej. Juan Carlos Pérez González"
+                    value={solicitadoNombre}
+                    onChange={(e) => setSolicitadoNombre(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-indigo-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-indigo-200/85 mb-1">
+                    Cédula de Identidad *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    placeholder="Ej. V-20.456.789"
+                    value={solicitadoCedula}
+                    onChange={(e) => setSolicitadoCedula(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-indigo-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white focus:outline-none focus:border-indigo-400"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-indigo-200/85 mb-1">
+                    Tribunal / Juzgado Solicitante *
+                  </label>
+                  <input
+                    list="venezuela-courts-list"
+                    type="text"
+                    required
+                    maxLength={140}
+                    placeholder="Ej. Tribunal 2do de Control — Extensión Valera"
+                    value={solicitadoTribunal}
+                    onChange={(e) => setSolicitadoTribunal(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-indigo-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
+                  />
+                  <datalist id="venezuela-courts-list">
+                    {VENEZUELA_COURT_PRESETS.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-indigo-200/85 mb-1">
+                    Causa / Nro. de Expediente y Delito *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={160}
+                    placeholder="Ej. Causa TP01-P-2024-001842 · Robo Agravado"
+                    value={solicitadoCausa}
+                    onChange={(e) => setSolicitadoCausa(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-indigo-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-indigo-200/85 mb-1">
+                    Fecha de Orden / Oficio SIIPOL (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    placeholder="Ej. Oficio 412 · 15/06/2025"
+                    value={solicitadoFechaOrden}
+                    onChange={(e) => setSolicitadoFechaOrden(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-indigo-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-amber-200/90 mb-1">
+                    Aprehendidos
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={detenidosCount === '0' ? '1' : detenidosCount}
+                    onChange={(e) => setDetenidosCount(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-600/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-amber-200"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Contextual Vehicle / Motorcycle Theft Panel */}
+          {isVehicleCrime && (
+            <div className="bg-amber-950/35 border border-amber-500/45 rounded-md p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+                <Car className="w-4 h-4 text-amber-400" />
+                Ficha de Vehículo / Motocicleta (Robo, Hurto o Recuperación)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-amber-200/85 mb-1">
+                    Marca, Modelo, Tipo y Color *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={140}
+                    placeholder="Ej. Moto Bera SBR 150 Azul / Toyota Corolla Gris 2012"
+                    value={vehiculoDetalle}
+                    onChange={(e) => setVehiculoDetalle(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-amber-200/85 mb-1">
+                    Placa / Seriales (Carrocería / Motor)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    placeholder="Ej. Placa AD904M · Sin placas"
+                    value={placasInvolucradas}
+                    onChange={(e) => setPlacasInvolucradas(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-700/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] text-amber-200/85 mb-1">
+                    Modalidad / Modus Operandi
+                  </label>
+                  <input
+                    list="vehicle-modus-list"
+                    type="text"
+                    maxLength={140}
+                    placeholder="Ej. Despojo a mano armada, hurto estacionado..."
+                    value={causaProbable}
+                    onChange={(e) => setCausaProbable(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-700/60 rounded-md px-2.5 py-1.5 text-xs text-white"
+                  />
+                  <datalist id="vehicle-modus-list">
+                    {(SECURITY_MODUS_PRESETS.hurto_vehiculo ?? []).map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-amber-200/90 mb-1">
+                    Aprehendidos
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={detenidosCount}
+                    onChange={(e) => setDetenidosCount(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-600/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-amber-200"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Contextual Citizen Security Panel for Remaining Recurrent Crimes */}
+          {isSecurity && !isDrugs && !isFirearm && !isWanted && !isVehicleCrime && (
+            <div className="bg-amber-950/30 border border-amber-500/40 rounded-md p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+                <ShieldAlert className="w-4 h-4 text-amber-400" />
+                Ficha de Seguridad Ciudadana — {INCIDENT_TYPE_LABELS[tipo]}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className={isInjurySecurityCrime ? 'sm:col-span-1' : 'sm:col-span-2'}>
+                  <label className="block text-[11px] text-amber-200/85 mb-1">
+                    Modalidad / Modus Operandi
+                  </label>
+                  <input
+                    list="security-modus-list"
+                    type="text"
+                    maxLength={140}
+                    placeholder="Ej. Modo de ejecución, medio utilizado..."
+                    value={causaProbable}
+                    onChange={(e) => setCausaProbable(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                  />
+                  <datalist id="security-modus-list">
+                    {(SECURITY_MODUS_PRESETS[tipo] ?? []).map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+                {isInjurySecurityCrime && (
+                  <div>
+                    <label className="block text-[11px] text-red-300 mb-1">
+                      Lesionados / Víctimas
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={500}
+                      value={lesionados}
+                      onChange={(e) => setLesionados(e.target.value)}
+                      className="w-full bg-[#0B1117] border border-red-600/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-red-200"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="block text-[11px] text-amber-200/90 mb-1">
+                    Aprehendidos
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={detenidosCount}
+                    onChange={(e) => setDetenidosCount(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-600/60 rounded-md px-2.5 py-1.5 text-xs font-mono-tabular text-amber-200"
+                  />
+                </div>
+              </div>
+              {isGoodsCrime && (
+                <div>
+                  <label className="block text-[11px] text-amber-200/85 mb-1">
+                    {getGoodsFieldMeta(tipo).label}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={180}
+                    placeholder={getGoodsFieldMeta(tipo).placeholder}
+                    value={bienesAfectados}
+                    onChange={(e) => setBienesAfectados(e.target.value)}
+                    className="w-full bg-[#0B1117] border border-amber-700/60 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block text-[11px] text-amber-200/85 mb-1">
+                  Vehículo / Moto / Teléfono o Evidencia de Interés (Opcional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  placeholder="Ej. Moto negra sin placas, número telefónico extorsivo, evidencia incautada..."
+                  value={placasInvolucradas}
+                  onChange={(e) => setPlacasInvolucradas(e.target.value)}
+                  className="w-full bg-[#0B1117] border border-amber-700/60 rounded-md px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
             </div>
           )}
 

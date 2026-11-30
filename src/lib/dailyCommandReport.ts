@@ -57,7 +57,7 @@ const WINDOW_LABELS: Record<DailyReportWindow, string> = {
 
 const CATEGORY_LABELS: Record<IncidentCategoryGroup, string> = {
   violento: 'Delitos Graves / Violentos',
-  seguridad: 'Seguridad Ciudadana / Rural',
+  seguridad: 'Seguridad Ciudadana',
   vial: 'Seguridad Vial y Tránsito',
   orden_publico: 'Orden Público y Servicios',
   ambiental: 'Materia Ambiental',

@@ -344,6 +344,11 @@ service cloud.firestore {
           'fallecidos', 'lesionados', 'vehiculosInvolucrados',
           'causaProbable', 'viaAfectada', 'placasInvolucradas',
           'servicioPublico', 'personasConcentradas', 'pasoHabilitado',
+          'detenidosCount',
+          'drogaTipo', 'drogaPresentacion', 'drogaPeso', 'drogaUnidad', 'drogaCantidad',
+          'armaTipo', 'armaMarca', 'armaCalibre', 'armaSerial', 'armaConMunicion', 'armaCantidadMunicion',
+          'solicitadoNombre', 'solicitadoCedula', 'solicitadoTribunal', 'solicitadoCausa', 'solicitadoFechaOrden',
+          'vehiculoDetalle', 'bienesAfectados',
           'fotoDataUrl', 'fotoCoordenadas',
           'createdAt', 'updatedAt'
         ])
@@ -351,7 +356,12 @@ service cloud.firestore {
         && data.titulo is string && data.titulo.size() >= 3 && data.titulo.size() <= 120
         && data.tipo in [
           'homicidio', 'femicidio', 'lesiones_graves', 'enfrentamiento', 'secuestro',
-          'extorsion', 'abigeato', 'pirateria_lacustre', 'robo', 'hurto_vehiculo', 'trafico', 'sospechoso',
+          'posesion_trafico_drogas', 'porte_ilicito_arma', 'persona_solicitada',
+          'robo', 'hurto_generico', 'hurto_vehiculo', 'extorsion',
+          'violencia_genero', 'lesiones_personales', 'estafa_delito_informatico',
+          'hurto_material_estrategico', 'contrabando_combustible',
+          'abigeato', 'trafico', 'resistencia_autoridad', 'usurpacion_invasion',
+          'pirateria_lacustre', 'sospechoso',
           'accidente_colision', 'accidente_volcamiento', 'accidente_arrollamiento', 'accidente_moto', 'obstruccion_vial', 'infraccion_vial_grave',
           'tala_ilegal', 'incendio_forestal', 'mineria_ilegal', 'contaminacion_hidrica', 'trafico_fauna', 'desechos_toxicos',
           'manifestacion_pacifica', 'manifestacion_violenta', 'cierre_via_servicios', 'cierre_via_gremial', 'falla_servicio_critico'
@@ -379,6 +389,25 @@ service cloud.firestore {
         && (!('servicioPublico' in data) || (data.servicioPublico is string && data.servicioPublico.size() <= 80))
         && (!('personasConcentradas' in data) || (data.personasConcentradas is int && data.personasConcentradas >= 0 && data.personasConcentradas <= 50000))
         && (!('pasoHabilitado' in data) || data.pasoHabilitado in ['cerrado_total', 'paso_parcial', 'paso_intermitente', 'via_libre'])
+        && (!('detenidosCount' in data) || (data.detenidosCount is int && data.detenidosCount >= 0 && data.detenidosCount <= 500))
+        && (!('drogaTipo' in data) || (data.drogaTipo is string && data.drogaTipo.size() <= 80))
+        && (!('drogaPresentacion' in data) || (data.drogaPresentacion is string && data.drogaPresentacion.size() <= 80))
+        && (!('drogaPeso' in data) || (data.drogaPeso is number && data.drogaPeso >= 0 && data.drogaPeso <= 1000000))
+        && (!('drogaUnidad' in data) || data.drogaUnidad in ['g', 'kg'])
+        && (!('drogaCantidad' in data) || (data.drogaCantidad is int && data.drogaCantidad >= 0 && data.drogaCantidad <= 100000))
+        && (!('armaTipo' in data) || (data.armaTipo is string && data.armaTipo.size() <= 60))
+        && (!('armaMarca' in data) || (data.armaMarca is string && data.armaMarca.size() <= 60))
+        && (!('armaCalibre' in data) || (data.armaCalibre is string && data.armaCalibre.size() <= 40))
+        && (!('armaSerial' in data) || (data.armaSerial is string && data.armaSerial.size() <= 60))
+        && (!('armaConMunicion' in data) || data.armaConMunicion is bool)
+        && (!('armaCantidadMunicion' in data) || (data.armaCantidadMunicion is int && data.armaCantidadMunicion >= 0 && data.armaCantidadMunicion <= 50000))
+        && (!('solicitadoNombre' in data) || (data.solicitadoNombre is string && data.solicitadoNombre.size() <= 120))
+        && (!('solicitadoCedula' in data) || (data.solicitadoCedula is string && data.solicitadoCedula.size() <= 24))
+        && (!('solicitadoTribunal' in data) || (data.solicitadoTribunal is string && data.solicitadoTribunal.size() <= 140))
+        && (!('solicitadoCausa' in data) || (data.solicitadoCausa is string && data.solicitadoCausa.size() <= 160))
+        && (!('solicitadoFechaOrden' in data) || (data.solicitadoFechaOrden is string && data.solicitadoFechaOrden.size() <= 40))
+        && (!('vehiculoDetalle' in data) || (data.vehiculoDetalle is string && data.vehiculoDetalle.size() <= 140))
+        && (!('bienesAfectados' in data) || (data.bienesAfectados is string && data.bienesAfectados.size() <= 180))
         && (!('fotoDataUrl' in data) || isValidGeoPhoto(data.fotoDataUrl))
         && (!('fotoCoordenadas' in data) || (data.fotoCoordenadas is string && data.fotoCoordenadas.size() <= 140))
         && data.createdAt is timestamp
@@ -1065,6 +1094,11 @@ service cloud.firestore {
                 'fallecidos', 'lesionados', 'vehiculosInvolucrados',
                 'causaProbable', 'viaAfectada', 'placasInvolucradas',
                 'servicioPublico', 'personasConcentradas', 'pasoHabilitado',
+                'detenidosCount',
+                'drogaTipo', 'drogaPresentacion', 'drogaPeso', 'drogaUnidad', 'drogaCantidad',
+                'armaTipo', 'armaMarca', 'armaCalibre', 'armaSerial', 'armaConMunicion', 'armaCantidadMunicion',
+                'solicitadoNombre', 'solicitadoCedula', 'solicitadoTribunal', 'solicitadoCausa', 'solicitadoFechaOrden',
+                'vehiculoDetalle', 'bienesAfectados',
                 'fotoDataUrl', 'fotoCoordenadas', 'updatedAt'
               ])
             )

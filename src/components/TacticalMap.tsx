@@ -1611,7 +1611,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       )}
                       <span className="font-mono-tabular font-bold tracking-tight whitespace-nowrap">
                         {unit.nivel === 'comando_zona'
-                          ? 'HQ CZGNB-23'
+                          ? 'PC CZGNB-23'
                           : unit.nivel === 'destacamento'
                             ? `SEDE ${meta.shortLabel}`
                             : `${unit.codigo.split('-').slice(-1)[0]} · ${shortName}`}
@@ -3037,7 +3037,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-sm bg-[#7A142B] border border-amber-300">
                     <Sun className="w-2.5 h-2.5 text-amber-300" />
                   </span>
-                  HQ CZGNB-23 (Sol)
+                  PC CZGNB-23 (Sol)
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="inline-flex items-center gap-px px-1 h-3.5 rounded-sm bg-emerald-800 border border-emerald-300 text-amber-300">

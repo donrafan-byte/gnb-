@@ -5,7 +5,9 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   increment,
   limit,
   onSnapshot,
@@ -860,7 +862,14 @@ export default function App() {
 
     const ensureOfficerDocument = async () => {
       try {
-        const snap = await getDoc(officerRef);
+        let snap;
+        try {
+          snap = await getDocFromServer(officerRef);
+        } catch {
+          // Offline or transient network error — fall back to local cache without risking a conflicting create
+          snap = await getDoc(officerRef);
+          if (!snap.exists()) return;
+        }
         if (cancelled) return;
         if (!snap.exists()) {
           await setDoc(officerRef, {
@@ -994,27 +1003,48 @@ export default function App() {
 
     const bootstrapAuthorizedWorkspace = async () => {
       setDataLoading(true);
+      const logStepDiagnostic = (op: OperationType, path: string, err: unknown) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('client is offline') || msg.includes('Failed to get document')) return;
+        console.warn(`[CZGNB-23 Bootstrap] ${op} ${path}:`, msg);
+      };
+
+      const getServerDocSafe = async (ref: ReturnType<typeof doc>) => {
+        try {
+          return await getDocFromServer(ref);
+        } catch {
+          return null;
+        }
+      };
+
       try {
         const officerRef = doc(db, 'officers', user.uid);
-        const officerSnap = await getDoc(officerRef);
-        const snapProfile = officerSnap.exists()
+        let officerSnap = await getServerDocSafe(officerRef);
+        if (!officerSnap) {
+          try {
+            officerSnap = await getDoc(officerRef);
+          } catch {
+            officerSnap = null;
+          }
+        }
+        const snapProfile = officerSnap?.exists()
           ? (officerSnap.data() as Partial<OfficerProfile>)
           : null;
 
+        // 1. Atomic server-side login counter & audit entry (isolated so stale cache/legacy doc never blocks bootstrap)
         if (sessionLoggedUidRef.current !== user.uid && !cancelled) {
           sessionLoggedUidRef.current = user.uid;
-          if (officerSnap.exists() && snapProfile?.accessStatus !== 'expulsado') {
-            const prevCount =
-              typeof snapProfile?.loginCount === 'number' &&
-              Number.isInteger(snapProfile.loginCount) &&
-              snapProfile.loginCount >= 1
-                ? snapProfile.loginCount
-                : 0;
-            await updateDoc(officerRef, {
-              lastLoginAt: serverTimestamp(),
-              loginCount: prevCount + 1,
-              updatedAt: serverTimestamp(),
-            });
+          if (officerSnap?.exists() && snapProfile?.accessStatus !== 'expulsado') {
+            try {
+              await updateDoc(officerRef, {
+                lastLoginAt: serverTimestamp(),
+                loginCount: increment(1),
+                updatedAt: serverTimestamp(),
+              });
+            } catch (err) {
+              logStepDiagnostic(OperationType.UPDATE, `officers/${user.uid}`, err);
+            }
           }
           void writeAuditLog({
             accion: 'sesion_inicio',
@@ -1032,15 +1062,21 @@ export default function App() {
           });
         }
 
-        if (seededKeyRef.current !== seedScopeKey && !cancelled) {
+        // 2. Catalog & OVS baseline seeding (strictly server-verified so offline cache never triggers illegal setDoc updates)
+        if (seededKeyRef.current !== seedScopeKey && !cancelled && canEditCatalogs) {
           seededKeyRef.current = seedScopeKey;
 
-          // Seed ONLY the real organic CZGNB-23 unit structure and Trujillo institutional network if not yet present
-          if (canEditCatalogs) {
-            const existingUnitsSnap = await getDocs(
-              query(collection(db, 'zoneUnits'), limit(1))
-            );
-            if (existingUnitsSnap.empty && !cancelled) {
+          // 2a. CZGNB-23 Organic Units (full HQ+Destacamentos seed strictly Admin; UESV HQ Destacamento Supervisor/Admin)
+          try {
+            let existingUnitsSnap = null;
+            try {
+              existingUnitsSnap = await getDocsFromServer(
+                query(collection(db, 'zoneUnits'), limit(1))
+              );
+            } catch {
+              existingUnitsSnap = null;
+            }
+            if (existingUnitsSnap && existingUnitsSnap.empty && adminUser && !cancelled) {
               const unitsBatch = writeBatch(db);
               INITIAL_ZONE_UNITS.forEach((unit, idx) => {
                 const id =
@@ -1055,10 +1091,10 @@ export default function App() {
                 });
               });
               await unitsBatch.commit();
-            } else if (!cancelled) {
+            } else if (existingUnitsSnap && !existingUnitsSnap.empty && !cancelled) {
               const uesvDocRef = doc(db, 'zoneUnits', 'seed_cz23_uesv_hq');
-              const uesvSnap = await getDoc(uesvDocRef);
-              if (!uesvSnap.exists() && !cancelled) {
+              const uesvSnap = await getServerDocSafe(uesvDocRef);
+              if (uesvSnap && !uesvSnap.exists() && !cancelled) {
                 await setDoc(uesvDocRef, {
                   ...UESV_DESTACAMENTO_UNIT,
                   ownerId: user.uid,
@@ -1067,11 +1103,16 @@ export default function App() {
                 });
               }
             }
+          } catch (err) {
+            logStepDiagnostic(OperationType.WRITE, 'zoneUnits', err);
+          }
 
-            const firstInstSnap = await getDoc(
+          // 2b. Trujillo Institutional Network + ADI MILICIA normalization
+          try {
+            const firstInstSnap = await getServerDocSafe(
               doc(db, 'friendlyForces', 'inst_trujillo_01')
             );
-            if (!firstInstSnap.exists() && !cancelled) {
+            if (firstInstSnap && !firstInstSnap.exists() && !cancelled) {
               const instBatch = writeBatch(db);
               INITIAL_TRUJILLO_INSTITUTIONS.forEach((inst) => {
                 const { id, ...fields } = inst;
@@ -1083,48 +1124,59 @@ export default function App() {
                 });
               });
               await instBatch.commit();
-            } else if (!cancelled) {
-              // Migrate already-seeded ADI records from EJERCITO to MILICIA so database matches beige MILICIA label
+            } else if (firstInstSnap?.exists() && !cancelled) {
               const adiIds = ['inst_trujillo_03', 'inst_trujillo_04', 'inst_trujillo_05'];
               await Promise.all(
                 adiIds.map(async (adiId) => {
                   const ref = doc(db, 'friendlyForces', adiId);
-                  const snap = await getDoc(ref);
-                  if (snap.exists() && snap.data()?.organismo !== 'MILICIA') {
-                    await updateDoc(ref, {
-                      organismo: 'MILICIA',
-                      updatedAt: serverTimestamp(),
-                    });
+                  const snap = await getServerDocSafe(ref);
+                  if (snap?.exists() && snap.data()?.organismo !== 'MILICIA' && !cancelled) {
+                    try {
+                      await updateDoc(ref, {
+                        organismo: 'MILICIA',
+                        updatedAt: serverTimestamp(),
+                      });
+                    } catch (err) {
+                      logStepDiagnostic(OperationType.UPDATE, `friendlyForces/${adiId}`, err);
+                    }
                   }
                 })
               );
             }
+          } catch (err) {
+            logStepDiagnostic(OperationType.WRITE, 'friendlyForces', err);
+          }
 
-            // Seed official 2026 OVS weekly reports (SEM_47_2026 & SEM_42_2026) if not yet present in Firestore
-            const latestOvsSeedSnap = await getDoc(doc(db, 'ovsWeeklyReports', '2026_SEM_47'));
-            if (!latestOvsSeedSnap.exists() && !cancelled) {
+          // 2c. Official 2026 OVS weekly reports (SEM_47_2026 & SEM_42_2026), server-checked per document
+          try {
+            const latestOvsSeedSnap = await getServerDocSafe(
+              doc(db, 'ovsWeeklyReports', '2026_SEM_47')
+            );
+            if (latestOvsSeedSnap && !latestOvsSeedSnap.exists() && !cancelled) {
               await Promise.all(
                 INITIAL_OVS_REPORTS.map(async (seedRep) => {
                   const { id, ...fields } = seedRep;
                   const ref = doc(db, 'ovsWeeklyReports', id);
-                  const existingSnap = await getDoc(ref);
-                  if (!existingSnap.exists() && !cancelled) {
-                    await setDoc(ref, {
-                      ...fields,
-                      ownerId: user.uid,
-                      uploadedBy: 'OVS Oficial Trujillo',
-                      createdAt: serverTimestamp(),
-                      updatedAt: serverTimestamp(),
-                    });
+                  const existingSnap = await getServerDocSafe(ref);
+                  if (existingSnap && !existingSnap.exists() && !cancelled) {
+                    try {
+                      await setDoc(ref, {
+                        ...fields,
+                        ownerId: user.uid,
+                        uploadedBy: 'OVS Oficial Trujillo',
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                      });
+                    } catch (err) {
+                      logStepDiagnostic(OperationType.CREATE, `ovsWeeklyReports/${id}`, err);
+                    }
                   }
                 })
               );
             }
+          } catch (err) {
+            logStepDiagnostic(OperationType.WRITE, 'ovsWeeklyReports', err);
           }
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error('Error inicializando espacio operativo CZGNB-23:', err);
         }
       } finally {
         if (!cancelled) setDataLoading(false);
@@ -3318,16 +3370,19 @@ export default function App() {
     const ref = doc(db, 'ovsWeeklyReports', id);
     const uploadedByLabel = (myOfficerDisplayLabel || user.email || 'Comando CZGNB-23').slice(0, 120);
     try {
-      const existingSnap = await getDoc(ref);
+      let existingSnap;
+      try {
+        existingSnap = await getDocFromServer(ref);
+      } catch {
+        existingSnap = await getDoc(ref);
+      }
       if (existingSnap.exists()) {
-        const existingData = existingSnap.data();
+        const { year: _y, weekNumber: _w, ...updatableFields } = fields;
+        void _y;
+        void _w;
         await updateDoc(ref, {
-          ...fields,
-          ownerId: existingData.ownerId || user.uid,
+          ...updatableFields,
           uploadedBy: uploadedByLabel,
-          year: existingData.year ?? fields.year,
-          weekNumber: existingData.weekNumber ?? fields.weekNumber,
-          createdAt: existingData.createdAt ?? serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       } else {

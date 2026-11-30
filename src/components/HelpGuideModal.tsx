@@ -18,6 +18,8 @@ import {
   Search,
   Shield,
   Smartphone,
+  Star,
+  Sun,
   X,
 } from 'lucide-react';
 
@@ -53,89 +55,117 @@ interface HelpGuideModalProps {
 }
 
 const FRIENDLY_COLOR_LEGEND = [
-  { name: 'GNB (Guardia Nacional Bolivariana)', colorLabel: 'Vinotinto', swatch: '#7F1D1D', border: '#DC2626' },
-  { name: 'PNB (Policía Nacional Bolivariana)', colorLabel: 'Azul oscuro', swatch: '#1E3A8A', border: '#3B82F6' },
-  { name: 'Policía del Estado Trujillo', colorLabel: 'Azul claro', swatch: '#38BDF8', border: '#7DD3FC' },
+  { name: 'GNB (Guardia Nacional Bolivariana)', colorLabel: 'Vinotinto', swatch: '#7A142B', border: '#FB7185' },
+  { name: 'PNB (Policía Nacional Bolivariana)', colorLabel: 'Azul oscuro', swatch: '#0F295C', border: '#60A5FA' },
+  { name: 'CPET — Policía del Estado Trujillo', colorLabel: 'Azul claro', swatch: '#38BDF8', border: '#E0F2FE' },
   { name: 'Policía Municipal', colorLabel: 'Amarillo', swatch: '#FACC15', border: '#FEF08A' },
-  { name: 'CONAS', colorLabel: 'Negro', swatch: '#09090B', border: '#71717A' },
-  { name: 'CICPC', colorLabel: 'Verde', swatch: '#15803D', border: '#4ADE80' },
-  { name: 'Guardacostas', colorLabel: 'Azul marino / Cian', swatch: '#0E7490', border: '#22D3EE' },
+  { name: 'CONAS', colorLabel: 'Negro', swatch: '#05070A', border: '#CBD5E1' },
+  { name: 'CICPC', colorLabel: 'Verde', swatch: '#15803D', border: '#86EFAC' },
+  { name: 'SEBIN / DGCIM / SIPET', colorLabel: 'Índigo / Pizarra / Cian', swatch: '#312E81', border: '#A5B4FC' },
+  { name: 'Guardacostas (Lacustre)', colorLabel: 'Turquesa', swatch: '#0F766E', border: '#5EEAD4' },
+  { name: 'ZODI-23 / Ejército Bolivariano', colorLabel: 'Dorado / Verde oliva', swatch: '#92400E', border: '#FCD34D' },
+  { name: 'MILICIA — ADI (Defensa Integral)', colorLabel: 'Beige', swatch: '#E6D5B8', border: '#8C6D46' },
+  { name: 'Protección Civil / Bomberos', colorLabel: 'Naranja / Rojo', swatch: '#EA580C', border: '#FDBA74' },
+  { name: 'Hospitales / CDI y Centros de Salud', colorLabel: 'Rosa / Esmeralda', swatch: '#E11D48', border: '#FDA4AF' },
+  { name: 'Gobernación / Alcaldías', colorLabel: 'Púrpura / Violeta', swatch: '#6B21A8', border: '#D8B4FE' },
 ];
 
-const MAP_SYMBOL_LEGEND = [
-  { label: 'Sede CZGNB-23 y 3 Destacamentos', dot: '#7F1D1D', detail: 'Comando de Zona Nro. 23 (Valera) y sedes D-231, DCR 23-1 y DESUR-23.' },
-  { label: 'Compañías y Puestos / PACs GNB', dot: '#DC2626', detail: '10 Compañías y 29 Puestos/PACs distribuidos en los 20 municipios.' },
+const MAP_SYMBOL_LEGEND: Array<{
+  label: string;
+  dot: string;
+  detail: string;
+  insignia?: 'sun' | 'two-stars' | 'one-star-yellow';
+}> = [
+  {
+    label: 'Sede CZGNB-23 (Símbolo de Sol)',
+    dot: '#7A142B',
+    insignia: 'sun',
+    detail: 'Comando de Zona Nro. 23 (Sector Santa Cruz, Valera), identificado con un sol dorado.',
+  },
+  {
+    label: 'Destacamentos D-231, DCR 23-1 y DESUR-23 (2 Estrellas)',
+    dot: '#065F46',
+    insignia: 'two-stars',
+    detail: 'Sedes orgánicas de Destacamento diferenciadas en mapa y panel por doble estrella.',
+  },
+  {
+    label: 'Unidad Especial de Seguridad Vial — UESV-23 (Amarillo · 1 Estrella)',
+    dot: '#FACC15',
+    insignia: 'one-star-yellow',
+    detail: 'Etiqueta amarilla de alta visibilidad con una estrella para patrullaje y control en troncales y Eje Vial.',
+  },
+  { label: 'Compañías y Puestos / PACs GNB', dot: '#DC2626', detail: 'Compañías y Puntos de Atención al Ciudadano distribuidos en los 20 municipios.' },
   { label: 'Comisión Terrestre activa', dot: '#10B981', detail: 'Unidad en patrullaje o puesto por tierra.' },
   { label: 'Comisión Lacustre activa', dot: '#06B6D4', detail: 'Lancha o patrulla desplegada en el Lago de Maracaibo / La Ceiba.' },
   { label: 'Alerta SOS (Apoyo Requerido)', dot: '#EF4444', detail: 'Emergencia crítica pulsante con cálculo de unidades más cercanas.' },
   { label: 'Desvío de Patrullaje', dot: '#F59E0B', detail: 'Comisión fuera del radio asignado (por defecto 5 km del sector o cuadrante).' },
-  { label: 'Manifestación / Cierre de Vía', dot: '#D946EF', detail: 'Protesta o tranca por servicios públicos con control de paso vehicular.' },
+  { label: 'Manifestación / Cierre de Vía (Reporte Telegram)', dot: '#D946EF', detail: 'Protesta o cierre de vía con botón directo para formato oficial *EN PROCESO* / *FINALIZO*.' },
   { label: 'Seguridad Vial / Accidente', dot: '#FB923C', detail: 'Colisión, volcamiento, arrollamiento, derrumbe o control vial.' },
-  { label: 'Homicidio / Delito Grave / Banda', dot: '#B91C1C', detail: 'Novedad violenta o polígono/radio de grupo delictivo.' },
-  { label: 'Límites de Estado y 20 Municipios', dot: '#6366F1', detail: 'Delimitación opcional en colores transparentes del Estado Trujillo y sus 20 municipios.' },
+  { label: 'Homicidio / Delito Grave / Banda', dot: '#B91C1C', detail: 'Novedad violenta o polígono/radio de grupo delictivo (GEDO).' },
+  { label: 'Límites Reales de Estado y 20 Municipios', dot: '#F8FAFC', detail: 'Contorno oficial exacto del Estado Trujillo (doble trazo de alto contraste) y sus 20 municipios.' },
   { label: 'Cuadrante de Paz y Puntos Patrullados', dot: '#34D399', detail: 'Cobertura de patrullaje con fotografía y coordenadas GPS selladas.' },
 ];
 
 const HELP_SECTIONS: HelpSection[] = [
   {
     id: 'unidades',
-    title: 'Comando de Zona Nro. 23: Destacamentos, Compañías y Puestos',
+    title: 'Comando de Zona Nro. 23: Destacamentos, UESV-23, Compañías y Puestos',
     shortTitle: 'Unidades CZ-23',
     summary:
-      'Despliegue orgánico completo del Estado Trujillo: Sede CZGNB-23 (Santa Cruz, Valera), 3 Destacamentos (D-231, DCR 23-1, DESUR-23), 10 Compañías y 29 Puestos/PACs.',
+      'Despliegue orgánico completo del Estado Trujillo: Sede CZGNB-23 (Sol), 3 Destacamentos con 2 estrellas (D-231, DCR 23-1, DESUR-23), Unidad Especial de Seguridad Vial UESV-23 en amarillo con 1 estrella, Compañías y Puestos/PACs.',
     icon: Building2,
     accentClass: 'text-red-400 bg-red-950/60 border-red-500/40',
     navTab: 'unidades',
     navLabel: 'Ir a Unidades CZ-23',
     steps: [
-      'Abre la pestaña "Unidades CZ-23" para explorar la estructura jerárquica completa: Sede CZGNB-23 → 3 Destacamentos (D-231 Trujillo, DCR 23-1 La Ceiba, DESUR-23 Valera) → Compañías → Puestos y PACs.',
-      'Filtra por Destacamento (D-231, DCR 23-1 o DESUR-23) tanto en la pestaña Unidades como en el panel izquierdo del Mapa Operativo para enfocar las comisiones y puestos de esa unidad.',
-      'Desde cualquier Compañía o Puesto/PAC puedes llamar por teléfono, ubicar su posición exacta en el mapa, cambiar su estado operativo (Operativo, Reforzado, En Alerta) o pulsar "Desplegar Aquí" para abrir una comisión ya precargada con su Destacamento, Compañía y coordenadas.',
-      'Crea nuevas Compañías o Puestos/PACs desde la pestaña "Unidades CZ-23" o tocando el botón "Cía / Puesto" en el mapa; usa "Reubicar" para mover cualquier Compañía o Puesto tocando su nueva posición en el mapa, y "Eliminar" (Administrador / creador Supervisor) para retirar unidades con confirmación segura. Todos los cambios se sincronizan en tiempo real.',
+      'Abre la pestaña "Unidades CZ-23" para explorar la estructura jerárquica completa: Sede CZGNB-23 (símbolo de Sol) → 3 Destacamentos con 2 estrellas (D-231 Carvajal, DCR 23-1 La Ceiba, DESUR-23 Motatán) → Unidad Especial de Seguridad Vial UESV-23 (etiqueta amarilla con 1 estrella en Eje Vial Pampanito) → Compañías → Puestos y PACs.',
+      'Filtra por unidad (D-231, DCR 23-1, DESUR-23 o UESV-23) tanto en la pestaña Unidades como en el panel izquierdo del Mapa Operativo para enfocar sus comisiones y puestos.',
+      'Desde cualquier Compañía o Puesto/PAC puedes llamar por teléfono, ubicar su posición exacta en el mapa, cambiar su estado operativo (Operativo, Reforzado, En Alerta) o pulsar "Desplegar Aquí" para abrir una comisión ya precargada con su unidad y coordenadas.',
+      'Crea nuevas Compañías o Puestos/PACs desde "Unidades CZ-23" o el botón "Cía / Puesto" en el mapa; usa "Reubicar" para mover cualquier unidad tocando su nueva posición y "Eliminar" (Administrador / Supervisor creador) con confirmación segura.',
     ],
-    tip: 'Activa o desactiva la capa "Unidades GNB" en el Mapa Operativo para ver, reubicar, editar o eliminar Compañías y PACs directamente desde su ficha en el mapa.',
-    keywords: ['czgnb', 'comando de zona', '23', 'destacamento', 'd-231', 'dcr 23-1', 'desur', 'desur-23', 'compania', 'puesto', 'pac', 'unidades', 'organica', 'crear', 'reubicar', 'eliminar'],
+    tip: 'En el mapa y las tarjetas identificarás al instante el Comando de Zona por el Sol, los Destacamentos por sus 2 Estrellas y la UESV-23 por su etiqueta amarilla con 1 Estrella.',
+    keywords: ['czgnb', 'comando de zona', '23', 'destacamento', 'd-231', 'dcr 23-1', 'desur', 'desur-23', 'uesv', 'uesv-23', 'seguridad vial', 'amarilla', 'estrella', 'estrellas', 'sol', 'compania', 'puesto', 'pac', 'unidades', 'organica', 'crear', 'reubicar', 'eliminar'],
   },
   {
     id: 'mapa',
-    title: 'Mapa Operativo y Capas Tácticas',
+    title: 'Mapa Operativo, Límites Oficiales y Capas Tácticas',
     shortTitle: 'Mapa y Capas',
     summary:
-      'Visualiza en tiempo real el Estado Trujillo, las unidades del CZGNB-23, comisiones desplegadas, novedades, cuadrantes y puestos aliados.',
+      'Visualiza en tiempo real los límites oficiales exactos del Estado Trujillo y sus 20 municipios, unidades del CZGNB-23, comisiones desplegadas, novedades, cuadrantes y puestos aliados.',
     icon: MapIcon,
     accentClass: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30',
     navTab: 'mapa',
     navLabel: 'Ir al Mapa Operativo',
     steps: [
-      'Usa el buscador del mapa para localizar municipios, carreteras o caseríos y trazar rutas terrestres o referencias lacustres.',
-      'Activa o desactiva la capa "Límites Edo/Mun" para delimitar el Estado Trujillo (borde blanco) y sus 20 municipios con colores transparentes; toca cualquier municipio para ver su capital, Destacamento asignado y conteo operativo.',
-      'Usa la barra de Capas para activar o desactivar: Límites Edo/Mun, Comisiones, Unidades GNB (CZ-23), Cuadrantes de Paz, Geocerca, GPS Vivo, Patrullaje, Novedades, Criminalidad, Bandas y Fuerzas Amigas.',
-      'Cambia el modo de interacción en el mapa entre Inspeccionar, Registrar Novedad, Marcar Punto Patrullado o Reubicar una comisión haciendo clic directo sobre el terreno.',
-      'Usa el botón "Leyenda" en la barra superior del mapa para mostrar u ocultar la simbología cuando la necesites, y en pantallas de escritorio oculta cualquiera de las columnas laterales o pulsa "Ampliar" para ver el mapa a pantalla completa.',
+      'Usa el buscador del mapa para localizar municipios, parroquias, carreteras o caseríos y trazar rutas terrestres o referencias lacustres.',
+      'Activa o desactiva la capa "Límites Edo/Mun" para mostrar el contorno real de alto contraste del Estado Trujillo y la división exacta de sus 20 municipios con etiquetas centradas en cada capital; toca cualquier municipio para ver su Destacamento y conteo operativo.',
+      'Usa la barra de Capas para alternar: Límites Edo/Mun, Comisiones, Unidades GNB (CZ-23), Cuadrantes de Paz, Geocerca, GPS Vivo, Patrullaje, Novedades, Mapa de Calor, Bandas y Fuerzas Amigas.',
+      'Cambia el modo de interacción entre Inspeccionar, Registrar Novedad, Marcar Punto Patrullado o Reubicar una comisión haciendo clic directo sobre el terreno.',
+      'Usa el botón "Leyenda" en la barra superior del mapa para consultar la simbología rápida, y en escritorio oculta cualquiera de las columnas laterales o pulsa "Ampliar" para trabajar a pantalla completa.',
       'En teléfonos móviles, alterna fácilmente entre las pestañas Mapa, Lista y Detalle en la parte superior.',
     ],
-    tip: 'Toca cualquier municipio (cuando "Límites Edo/Mun" esté activo) o marcador en el mapa para ver su ficha completa, enfocar el sector o trazar ruta.',
-    keywords: ['mapa', 'capas', 'limites', 'municipios', 'estado', 'colores', 'transparente', 'leyenda', 'ampliar', 'ocultar', 'columnas', 'paneles', 'rutas', 'satelite', 'buscar', 'trujillo', 'coordenadas', 'ubicacion'],
+    tip: 'Toca cualquier municipio o marcador en el mapa para abrir su ficha completa; en las novedades de orden público podrás lanzar el reporte oficial a Telegram directo desde el popup.',
+    keywords: ['mapa', 'capas', 'limites', 'municipios', 'estado', 'contorno', 'oficial', 'colores', 'leyenda', 'ampliar', 'ocultar', 'columnas', 'paneles', 'rutas', 'satelite', 'buscar', 'trujillo', 'coordenadas', 'ubicacion'],
   },
   {
     id: 'comando',
-    title: 'Sala Situacional, Parte Diario 24h, PDF Oficial y Entrega de Guardia',
+    title: 'Sala Situacional, Parte Diario 24h, Relevo de Guardia y Auditoría de Datos',
     shortTitle: 'Comando y Relevo',
     summary:
-      'Tablero ejecutivo para exposiciones ante el Comando Superior, Parte Consolidado 24h, Actas PDF con membrete oficial y Libro Digital de Entrega y Recepción de Guardia.',
+      'Tablero ejecutivo para exposiciones ante el Comando Superior, Parte Consolidado 24h, Actas PDF con membrete oficial, Libro Digital de Entrega de Guardia y Auditoría de Integridad de Datos.',
     icon: BarChart3,
     accentClass: 'text-rose-300 bg-rose-950/60 border-rose-500/40',
     navTab: 'comando',
     navLabel: 'Ir a Comando',
     steps: [
-      'Abre la pestaña "Comando" para ver KPIs consolidados por Destacamento (D-231, DCR 23-1, DESUR-23), porcentaje de Visto Bueno, gráficos de despliegue y tendencia de novedades de 14 días.',
-      'Pulsa "Modo Presentación" para proyectar la Sala Situacional en pantalla completa (sin distracciones) en televisores o proyectores durante reuniones de Comando (pulsa ESC para salir).',
+      'Abre la pestaña "Comando" para ver KPIs consolidados de las 4 unidades operativas (D-231, DCR 23-1, DESUR-23 y UESV-23), porcentaje de Visto Bueno, gráficos de despliegue y tendencia de novedades de 14 días.',
+      'Pulsa "Modo Presentación" para proyectar la Sala Situacional en pantalla completa en televisores o proyectores durante reuniones de Comando (pulsa ESC para salir).',
       'Usa "Parte 24h" (en la barra superior o en Comando) para generar el Parte Diario Consolidado (24h, Hoy o 7 días) en formato Imprimir / PDF Oficial con membrete y bloques de firma, imagen PNG, texto .TXT, WhatsApp o Telegram.',
       'En el Libro Digital de Entrega y Recepción de Guardia registra el relevo de turno (Saliente → Entrante): congela automáticamente comisiones activas, efectivos y armamento en calle, permite la firma digital de recepción del oficial entrante y genera su Acta PDF oficial.',
     ],
     adminNote:
-      'El Administrador cuenta en la pestaña Comando con el botón "Respaldo JSON" para descargar un respaldo completo auditable, y en Ajustes → Mi Perfil con la limpieza segura de registros de demostración.',
-    keywords: ['comando', 'sala situacional', 'presentacion', 'parte 24h', 'parte diario', 'pdf', 'imprimir', 'acta', 'entrega de guardia', 'relevo', 'turno', 'respaldo', 'backup'],
+      'El Administrador cuenta en la pestaña Comando con "Auditoría de Datos" (detecta comisiones huérfanas, ubicaciones GPS en vivo sin comisión activa y referencias rotas, permitiendo depurar registros huérfanos en 1 clic y exportar el informe en TXT/JSON) y con "Respaldo JSON" completo.',
+    keywords: ['comando', 'sala situacional', 'presentacion', 'parte 24h', 'parte diario', 'pdf', 'imprimir', 'acta', 'entrega de guardia', 'relevo', 'turno', 'respaldo', 'backup', 'auditoria de datos', 'huerfanas', 'gps huerfano', 'integridad', 'uesv-23'],
   },
   {
     id: 'comisiones',
@@ -212,22 +242,22 @@ const HELP_SECTIONS: HelpSection[] = [
   },
   {
     id: 'manifestaciones',
-    title: 'Alertas por Manifestaciones y Cierres de Vías',
-    shortTitle: 'Manifestaciones y Vías',
+    title: 'Manifestaciones, Cierres de Vías y Reporte Oficial Telegram (1 Toque)',
+    shortTitle: 'Manifestaciones / Telegram',
     summary:
-      'Monitorea protestas y cierres de vías por fallas de servicios públicos con alerta superior en tiempo real y control de reapertura.',
+      'Monitorea protestas y cierres de vías por servicios públicos con alerta superior en tiempo real y genera en 1 toque el parte preestablecido (*EN PROCESO* y *FINALIZO*) listo para Telegram y WhatsApp.',
     icon: Megaphone,
     accentClass: 'text-fuchsia-400 bg-fuchsia-500/15 border-fuchsia-500/30',
     navTab: 'criminalidad',
     navLabel: 'Ver Alertas Viales',
     steps: [
-      'Crea una novedad de tipo Manifestación Pacífica, Manifestación Violenta, Cierre de Vía por Servicios Públicos o Tranca Gremial / Transporte.',
-      'Especifica el estado de paso (Cierre Total, Paso Parcial, Intermitente o Vía Despejada), el servicio o motivo reclamo (agua, electricidad, gas, combustible, vialidad, telecomunicaciones) y la cantidad aproximada de personas.',
-      'Mientras la alerta esté activa, todos los usuarios verán una barra fucsia en la parte superior con acceso directo para ubicar el cierre en el mapa.',
-      'Una vez restablecido el tránsito, pulsa "Vía Despejada" en la barra superior o en la ficha para cerrar la alerta y dejar constancia en auditoría.',
+      'Registra una novedad de tipo Manifestación Pacífica, Manifestación Violenta, Cierre de Vía por Servicios Públicos o Tranca Gremial indicando personas aproximadas, sector, sentido/vía afectada, municipio y parroquia.',
+      'Al guardar, la app abre automáticamente el Reporte Oficial *EN PROCESO* con saludo según la hora de Venezuela, cantidad de personas escrita en letras y números (ej. ciento veinte (120) personas) y el encabezado y firma fijos del Comando de Zona, listo para enviar en 1 toque por Telegram, WhatsApp o copiar.',
+      'Mientras la manifestación esté activa, todos los usuarios verán la barra fucsia superior con botones rápidos para Ubicar en mapa, abrir el formato de Telegram en cualquier momento o marcar "Vía Despejada".',
+      'Al pulsar "Vía Despejada" (o cerrar la novedad en la tabla), la app cierra la alerta en auditoría y abre de inmediato el reporte oficial de cierre en estado *FINALIZO* para enviarlo en 1 toque por Telegram.',
     ],
-    tip: 'Las manifestaciones y cierres de vía generan notificación push inmediata a los usuarios conectados.',
-    keywords: ['manifestacion', 'protesta', 'cierre', 'via', 'tranca', 'servicios publicos', 'agua', 'luz', 'electricidad', 'gas', 'combustible', 'despejada'],
+    tip: 'También puedes reabrir el reporte oficial de cualquier manifestación (activa o cerrada) pulsando el botón "Telegram" en su popup del mapa o en la tabla de Criminalidad.',
+    keywords: ['manifestacion', 'protesta', 'cierre', 'via', 'tranca', 'servicios publicos', 'agua', 'luz', 'electricidad', 'gas', 'combustible', 'despejada', 'telegram', 'whatsapp', 'en proceso', 'finalizo', 'parroquia', 'sentido', 'comando superior', '1 toque'],
   },
   {
     id: 'sos',
@@ -278,30 +308,30 @@ const HELP_SECTIONS: HelpSection[] = [
     steps: [
       'Consulta el Panel de Resumen Estadístico en la parte superior para comparar la cantidad de zonas de bandas (GEDOs) y fuerzas aliadas por municipio y por organismo; haz clic sobre la barra de cualquier municipio para filtrar los listados.',
       'Registra Zonas de Bandas indicando nombre o alias, municipio, sector, radio de amenaza en metros, peligrosidad, modalidad delictiva y recomendación táctica.',
-      'Registra puestos de Fuerzas Amigas (GNB, PNB, Policía del Estado, Policía Municipal, CONAS, CICPC, Guardacostas) con su color institucional automático, teléfono y coordenadas.',
+      'Registra puestos de Fuerzas Amigas y Organismos Aliados (GNB, PNB, Policía del Estado, Policía Municipal, SEBIN, DGCIM, SIPET, CONAS, CICPC, Guardacostas, ZODI-23, Ejército, MILICIA/ADI en beige, Protección Civil, Bomberos, Hospitales, Centros de Salud, Gobernación y Alcaldías) con su color institucional automático, teléfono y coordenadas.',
       'Si existe algún error de tipeo en el nombre, sector, teléfono o cualquier dato, pulsa el botón "Editar" en la tarjeta de la banda o fuerza amiga para corregirlo inmediatamente.',
       'Usa los botones rápidos de cada tarjeta para ubicar el puesto en el mapa o llamar directamente al organismo aliado.',
     ],
-    tip: 'Revisa la sección "Colores y Símbolos" en esta misma guía para identificar de un vistazo el color de cada fuerza amiga en el mapa.',
-    keywords: ['inteligencia', 'bandas', 'gedo', 'gedos', 'estadisticas', 'grafico', 'municipios', 'grupos', 'fuerzas amigas', 'aliados', 'editar', 'corregir', 'gnb', 'pnb', 'conas', 'cicpc', 'policia', 'colores'],
+    tip: 'Revisa la sección "Colores y Símbolos" en esta misma guía para identificar de un vistazo el color de cada organismo aliado y los distintivos del CZGNB-23 en el mapa.',
+    keywords: ['inteligencia', 'bandas', 'gedo', 'gedos', 'estadisticas', 'grafico', 'municipios', 'grupos', 'fuerzas amigas', 'aliados', 'editar', 'corregir', 'gnb', 'pnb', 'conas', 'cicpc', 'policia', 'milicia', 'adi', 'beige', 'zodi', 'sebin', 'dgcim', 'bomberos', 'proteccion civil', 'colores'],
   },
   {
     id: 'acceso',
-    title: 'Control de Acceso, Privilegios y Registro de Usuarios',
-    shortTitle: 'Accesos y Privilegios',
+    title: 'Control de Acceso, Privilegios y Protección de Sesión',
+    shortTitle: 'Accesos y Seguridad',
     summary:
-      'Restringe el ingreso únicamente a personal autorizado y asigna niveles de privilegio diferenciados para proteger la estructura de la app.',
+      'Restringe el ingreso a personal autorizado, asigna privilegios por rol y protege las cuentas activas con cierre automático por inactividad y bloqueo ante intentos fallidos.',
     icon: Lock,
     accentClass: 'text-indigo-400 bg-indigo-500/15 border-indigo-500/30',
     steps: [
-      'Todo usuario nuevo debe solicitar acceso indicando su grado, nombre, cédula y unidad; no podrá entrar hasta ser aprobado por el Administrador o ingresar un Código Secreto válido.',
-      'Al compartir el enlace, los destinatarios ingresan en Modo Usuario (por defecto Operador), sin privilegios para modificar la estructura de la aplicación ni ver el panel de usuarios.',
-      'Existen cuatro niveles de privilegio controlados por el Administrador: Solo Consulta (solo lectura), Usuario Operador (operaciones de campo y GPS), Supervisor Operativo (incluye catálogos de bandas, fuerzas amigas y solicitados) y Administrador.',
-      'Puedes actualizar tus datos personales (grado, cédula, teléfono y cargo) tocando tu nombre en la parte inferior del panel izquierdo.',
+      'Todo usuario nuevo debe solicitar acceso indicando grado, nombre, cédula y unidad; no podrá ingresar hasta ser aprobado por el Administrador o canjear un Código Secreto válido. Los intentos fallidos repetidos activan un bloqueo temporal progresivo contra fuerza bruta.',
+      'Al compartir el enlace, los destinatarios ingresan en Modo Usuario (por defecto Operador), sin privilegios para modificar la estructura de la aplicación ni ver el panel administrativo.',
+      'Existen cuatro niveles de privilegio controlados por el Administrador: Solo Consulta (lectura), Usuario Operador (operaciones de campo y GPS), Supervisor Operativo (catálogos, Visto Bueno y moderación) y Administrador.',
+      'Cierre automático por inactividad: tras 30 minutos sin interacción, la sesión se cierra por seguridad con un aviso previo de 2 minutos para extenderla ("Continuar sesión"). Este temporizador se pausa automáticamente mientras transmites GPS en Vivo.',
     ],
     adminNote:
-      'Como Administrador dispones del botón exclusivo "Usuarios y Privilegios" en la barra superior para ver cuántos usuarios tienes, cambiar privilegios, aprobar o expulsar accesos, generar códigos secretos, auditar la bitácora completa y exportar los logs filtrados en archivo CSV (UTF-8, compatible con Excel).',
-    keywords: ['acceso', 'codigo secreto', 'expulsar', 'bloquear', 'administrador', 'auditoria', 'registro', 'usuarios', 'privilegio', 'privilegios', 'rol', 'permiso', 'exportar', 'csv', 'excel', 'bitacora'],
+      'Como Administrador dispones de "Usuarios y Privilegios" en la barra superior para gestionar accesos, cambiar roles, generar o revocar códigos secretos, revisar la bitácora completa y exportar registros filtrados en CSV (UTF-8), además de la "Auditoría de Datos" en la vista Comando.',
+    keywords: ['acceso', 'codigo secreto', 'expulsar', 'bloquear', 'administrador', 'auditoria', 'registro', 'usuarios', 'privilegio', 'privilegios', 'rol', 'permiso', 'exportar', 'csv', 'excel', 'bitacora', 'seguridad', 'ciberseguridad', 'inactividad', 'sesion', 'bloqueo', 'fuerza bruta'],
   },
   {
     id: 'pwa',
@@ -403,7 +433,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
                 Ayuda y Guía de Uso — CZGNB-23 Trujillo
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Manual práctico del Comando de Zona Nro. 23 GNB (D-231 · DCR 23-1 · DESUR-23).
+                Manual práctico del Comando de Zona Nro. 23 GNB (D-231 · DCR 23-1 · DESUR-23 · UESV-23).
               </p>
             </div>
           </div>
@@ -430,7 +460,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
                   setSelectedSectionId('all');
                 }
               }}
-              placeholder="Buscar función (ej: GPS, SOS, Cuadrantes, Cierre de vía, Colores, Código secreto)..."
+              placeholder="Buscar función (ej: Telegram, UESV-23, Auditoría de datos, GPS, SOS, Parroquia, Inactividad)..."
               className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-[#0B1017] border border-slate-700/80 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
             />
             {searchQuery && (
@@ -668,15 +698,30 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
 
                       <div className="rounded-lg bg-[#0D141E] border border-slate-800 p-3.5 space-y-2.5">
                         <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                          Marcadores del Mapa Operativo
+                          Marcadores y Distintivos del Mapa Operativo
                         </div>
                         <div className="space-y-2">
                           {MAP_SYMBOL_LEGEND.map((item) => (
                             <div key={item.label} className="flex items-start gap-2.5 text-xs">
-                              <span
-                                className="w-3 h-3 rounded-full shrink-0 mt-1"
-                                style={{ backgroundColor: item.dot }}
-                              />
+                              {item.insignia === 'sun' ? (
+                                <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-[#7A142B] border border-amber-300/80 text-amber-300 shrink-0 mt-0.5">
+                                  <Sun className="w-3 h-3" />
+                                </span>
+                              ) : item.insignia === 'two-stars' ? (
+                                <span className="inline-flex items-center justify-center gap-0.5 px-1 h-5 rounded bg-emerald-950 border border-emerald-400/70 text-amber-300 shrink-0 mt-0.5">
+                                  <Star className="w-2.5 h-2.5 fill-current" />
+                                  <Star className="w-2.5 h-2.5 fill-current" />
+                                </span>
+                              ) : item.insignia === 'one-star-yellow' ? (
+                                <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-yellow-400 border border-yellow-100 text-slate-950 shrink-0 mt-0.5">
+                                  <Star className="w-3 h-3 fill-current" />
+                                </span>
+                              ) : (
+                                <span
+                                  className="w-3 h-3 rounded-full shrink-0 mt-1"
+                                  style={{ backgroundColor: item.dot }}
+                                />
+                              )}
                               <div className="min-w-0">
                                 <div className="font-semibold text-slate-200">{item.label}</div>
                                 <div className="text-slate-400 leading-snug">{item.detail}</div>

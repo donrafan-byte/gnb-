@@ -32,6 +32,8 @@ import {
   HelpCircle,
   LogOut,
   MapPin,
+  Maximize2,
+  Minimize2,
   Navigation,
   Phone,
   Plus,
@@ -336,6 +338,10 @@ export default function App() {
   } | null>(null);
 
   const [mapMode, setMapMode] = useState<TacticalMapMode>('inspect');
+  const [viewMode, setViewMode] = useState<'windowed' | 'fullscreen'>('windowed');
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const isFullscreen = viewMode === 'fullscreen' || isNativeFullscreen;
+  const isExpandedFallback = viewMode === 'fullscreen' && !isNativeFullscreen;
   const [showLeftPanel, setShowLeftPanel] = useState(true);
   const [showRightPanel, setShowRightPanel] = useState(true);
   const mapColSpanClass =
@@ -344,6 +350,87 @@ export default function App() {
       : showLeftPanel || showRightPanel
         ? 'lg:col-span-9 xl:col-span-9'
         : 'lg:col-span-12 xl:col-span-12';
+
+  useEffect(() => {
+    const readNativeFs = (): boolean => {
+      const docWithWebkit = document as Document & {
+        webkitFullscreenElement?: Element | null;
+      };
+      return Boolean(document.fullscreenElement || docWithWebkit.webkitFullscreenElement);
+    };
+
+    const handleFsChange = () => {
+      const active = readNativeFs();
+      setIsNativeFullscreen(active);
+      setViewMode(active ? 'fullscreen' : 'windowed');
+    };
+
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [isFullscreen, isExpandedFallback]);
+
+  useEffect(() => {
+    if (!isExpandedFallback) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewMode('windowed');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isExpandedFallback]);
+
+  const handleToggleViewMode = useCallback(async () => {
+    const docWithWebkit = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const rootWithWebkit = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const nativeActive = Boolean(
+      document.fullscreenElement || docWithWebkit.webkitFullscreenElement
+    );
+
+    if (isFullscreen) {
+      setViewMode('windowed');
+      if (nativeActive) {
+        try {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (docWithWebkit.webkitExitFullscreen) {
+            await docWithWebkit.webkitExitFullscreen();
+          }
+        } catch {
+          setIsNativeFullscreen(false);
+        }
+      }
+      return;
+    }
+
+    setViewMode('fullscreen');
+    try {
+      if (rootWithWebkit.requestFullscreen) {
+        await rootWithWebkit.requestFullscreen();
+      } else if (rootWithWebkit.webkitRequestFullscreen) {
+        await rootWithWebkit.webkitRequestFullscreen();
+      }
+    } catch {
+      // Fallback gracefully to in-app expanded fullscreen mode when iframe or iOS blocks native Fullscreen API
+      setIsNativeFullscreen(false);
+    }
+  }, [isFullscreen]);
   const [patrolRadiusKm, setPatrolRadiusKm] = useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem('dcr231_patrol_radius_km'));
@@ -3747,9 +3834,27 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-[100dvh] h-[100dvh] flex flex-col bg-[#0B1117] text-[#F1F5F9] overflow-hidden">
+    <div className="min-h-[100dvh] h-[100dvh] flex flex-col bg-[#0B1117] text-[#F1F5F9] overflow-hidden relative">
+      {/* Floating Return-to-Windowed Control when using In-App Expanded Fullscreen */}
+      {isExpandedFallback && (
+        <button
+          type="button"
+          onClick={() => void handleToggleViewMode()}
+          className="fixed top-3 right-3 z-40 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-100 bg-[#0E151E]/95 hover:bg-amber-900 border border-amber-500/70 rounded-md shadow-xl backdrop-blur-sm transition-colors cursor-pointer"
+          title="Volver a vista en ventana (ESC)"
+          aria-label="Ver en ventana"
+        >
+          <Minimize2 className="w-4 h-4 text-amber-300" />
+          <span>Ver en ventana</span>
+        </button>
+      )}
+
       {/* Strict 3-Zone Top Bar Contract — Comando de Zona Nro. 23 GNB Trujillo */}
-      <header className="h-13 md:h-14 bg-[#0E151E] border-b border-slate-800 px-3.5 md:px-5 flex items-center justify-between gap-3 md:gap-6 shrink-0 z-30">
+      <header
+        className={`${
+          isExpandedFallback ? 'hidden' : 'flex'
+        } h-13 md:h-14 bg-[#0E151E] border-b border-slate-800 px-3.5 md:px-5 items-center justify-between gap-3 md:gap-6 shrink-0 z-30`}
+      >
         <button
           type="button"
           onClick={() => {
@@ -3894,6 +3999,26 @@ export default function App() {
           >
             <Settings className="w-4 h-4 text-emerald-400" />
             <span className="hidden xl:inline">Ajustes</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleToggleViewMode()}
+            className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isFullscreen
+                ? 'text-amber-100 bg-amber-950/80 hover:bg-amber-900 border-amber-500/70'
+                : 'text-slate-200 hover:text-white bg-[#16202E] hover:bg-[#1E2C3E] border-slate-700/80'
+            }`}
+            title={isFullscreen ? 'Ver en ventana (ESC)' : 'Ver en pantalla completa'}
+            aria-label={isFullscreen ? 'Ver en ventana' : 'Ver en pantalla completa'}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-4 h-4 text-amber-300" />
+            ) : (
+              <Maximize2 className="w-4 h-4 text-emerald-400" />
+            )}
+            <span className="hidden 2xl:inline">
+              {isFullscreen ? 'Ventana' : 'Pantalla completa'}
+            </span>
           </button>
           <button
             type="button"
@@ -4927,7 +5052,9 @@ export default function App() {
       {/* Mobile Bottom Thumb-Zone Navigation Bar */}
       <nav
         aria-label="Navegación principal móvil"
-        className="md:hidden h-14 bg-[#0E151E] border-t border-slate-800 grid grid-cols-7 items-center shrink-0 z-30 pb-[env(safe-area-inset-bottom)]"
+        className={`${
+          isExpandedFallback ? 'hidden' : 'grid md:hidden'
+        } h-14 bg-[#0E151E] border-t border-slate-800 grid-cols-7 items-center shrink-0 z-30 pb-[env(safe-area-inset-bottom)]`}
       >
         {(
           [

@@ -55,6 +55,7 @@ import {
   UESV_DESTACAMENTO_UNIT,
 } from './data/czgnb23Structure';
 import { INITIAL_TRUJILLO_INSTITUTIONS } from './data/trujilloInstitutions';
+import { sanitizeOvsReportPayload } from './lib/ovsPdfParser';
 import {
   AGENCY_SHORT_LABELS,
   COMMISSION_OUTCOME_LABELS,
@@ -1155,7 +1156,8 @@ export default function App() {
             if (latestOvsSeedSnap && !latestOvsSeedSnap.exists() && !cancelled) {
               await Promise.all(
                 INITIAL_OVS_REPORTS.map(async (seedRep) => {
-                  const { id, ...fields } = seedRep;
+                  const cleanSeed = sanitizeOvsReportPayload(seedRep);
+                  const { id, ...fields } = cleanSeed;
                   const ref = doc(db, 'ovsWeeklyReports', id);
                   const existingSnap = await getServerDocSafe(ref);
                   if (existingSnap && !existingSnap.exists() && !cancelled) {
@@ -3366,17 +3368,32 @@ export default function App() {
 
   const handleSaveOvsReport = async (payload: OvsWeeklyReportPayload) => {
     if (!user || !canEditCatalogs) return;
-    const { id, ...fields } = payload;
+    const cleanPayload = sanitizeOvsReportPayload(payload);
+    const { id, ...fields } = cleanPayload;
     const ref = doc(db, 'ovsWeeklyReports', id);
-    const uploadedByLabel = (myOfficerDisplayLabel || user.email || 'Comando CZGNB-23').slice(0, 120);
+    const rawUploader = (myOfficerDisplayLabel || user.email || 'Comando CZGNB-23').trim();
+    const uploadedByLabel = (rawUploader.length >= 2 ? rawUploader : 'Comando CZGNB-23').slice(0, 120);
+
+    let existsOnServer = false;
     try {
       let existingSnap;
       try {
         existingSnap = await getDocFromServer(ref);
-      } catch {
+      } catch (serverErr) {
+        const msg = serverErr instanceof Error ? serverErr.message : String(serverErr);
+        if (msg.toLowerCase().includes('permission')) {
+          throw serverErr;
+        }
         existingSnap = await getDoc(ref);
       }
-      if (existingSnap.exists()) {
+      existsOnServer = existingSnap.exists();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `ovsWeeklyReports/${id}`);
+      throw err;
+    }
+
+    try {
+      if (existsOnServer) {
         const { year: _y, weekNumber: _w, ...updatableFields } = fields;
         void _y;
         void _w;
@@ -3396,10 +3413,10 @@ export default function App() {
       }
 
       void writeAuditLog({
-        accion: existingSnap.exists() ? 'editar' : 'crear',
+        accion: existsOnServer ? 'editar' : 'crear',
         entidad: 'ovsWeeklyReport',
         entidadId: id,
-        resumen: `${existingSnap.exists() ? 'Actualizó' : 'Cargó'} boletín oficial OVS ${fields.weekLabel} (${fields.dateRange}) · Total ${fields.multiYearTotal.y2} casos.`,
+        resumen: `${existsOnServer ? 'Actualizó' : 'Cargó'} boletín oficial OVS ${fields.weekLabel} (${fields.dateRange}) · Total ${fields.multiYearTotal.y2} casos.`,
         severidad: 'sensible',
       });
 
@@ -3409,7 +3426,11 @@ export default function App() {
         `Boletín OVS ${fields.weekLabel} guardado correctamente en el ciclo anual ${fields.year}.`
       );
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `ovsWeeklyReports/${id}`);
+      handleFirestoreError(
+        err,
+        existsOnServer ? OperationType.UPDATE : OperationType.CREATE,
+        `ovsWeeklyReports/${id}`
+      );
       throw err;
     }
   };

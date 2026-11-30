@@ -51,7 +51,8 @@ function normalizeUpper(text: string): string {
 function parseEsInt(raw: string): number {
   const cleaned = raw.replace(/\./g, '').replace(/,/g, '').replace(/[^\d-]/g, '');
   const n = Number.parseInt(cleaned, 10);
-  return Number.isFinite(n) ? n : 0;
+  if (!Number.isFinite(n)) return 0;
+  return n === 0 ? 0 : n;
 }
 
 function parseEsFloat(raw: string): number {
@@ -61,7 +62,9 @@ function parseEsFloat(raw: string): number {
     .replace(/\.(?=\d{3}(?:[,\D]|$))/g, '')
     .replace(',', '.');
   const n = Number.parseFloat(cleaned);
-  return Number.isFinite(n) ? Number(n.toFixed(2)) : 0;
+  if (!Number.isFinite(n)) return 0;
+  const fixed = Number(n.toFixed(2));
+  return fixed === 0 ? 0 : fixed;
 }
 
 function toTitleCaseEs(input: string): string {
@@ -1099,4 +1102,165 @@ export async function parseOvsPdfFile(file: File): Promise<OvsParseResult> {
   }
 
   return parseOvsExtractedPages(pages, file.name);
+}
+
+function clampInt(val: unknown, min: number, max: number, fallback = 0): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? Math.trunc(val) : fallback;
+  const clamped = Math.max(min, Math.min(max, n));
+  return clamped === 0 ? 0 : clamped;
+}
+
+function clampNum(val: unknown, min: number, max: number, fallback = 0): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? Number(val.toFixed(2)) : fallback;
+  const clamped = Math.max(min, Math.min(max, n));
+  return clamped === 0 ? 0 : clamped;
+}
+
+function cleanStr(val: unknown, maxLen: number, fallback: string): string {
+  const s = typeof val === 'string' ? val.trim() : '';
+  return (s || fallback).slice(0, maxLen);
+}
+
+/**
+ * Guarantees that any parsed or user-edited OVS report payload strictly adheres
+ * to every Firestore security rule constraint (exact keys, bounds, no -0/NaN/undefined).
+ */
+export function sanitizeOvsReportPayload(
+  payload: OvsWeeklyReportPayload
+): OvsWeeklyReportPayload {
+  const year = clampInt(payload.year, 2020, 2100, new Date().getFullYear());
+  const weekNumber = clampInt(payload.weekNumber, 1, 53, 1);
+  const id = `${year}_SEM_${String(weekNumber).padStart(2, '0')}`;
+  const weekLabel = `SEM_${String(weekNumber).padStart(2, '0')}_${year}`;
+
+  const sanitizeRank = (r?: Partial<OvsNationalRank>): OvsNationalRank => ({
+    rank: clampInt(r?.rank, 0, 30, 0),
+    count: clampInt(r?.count, 0, 1000000, 0),
+    pct: clampNum(r?.pct, 0, 100, 0),
+    nationalTotal: clampInt(r?.nationalTotal, 0, 5000000, 0),
+  });
+
+  const sanitizeWeeklyBlock = (
+    b: Partial<OvsWeeklyComparisonBlock> | undefined,
+    fallbackPrev: string
+  ): OvsWeeklyComparisonBlock => ({
+    prevLabel: cleanStr(b?.prevLabel, 40, fallbackPrev),
+    currLabel: cleanStr(b?.currLabel, 40, weekLabel),
+    caption: cleanStr(b?.caption, 200, `${fallbackPrev} VS. ${weekLabel}`),
+    rows: (Array.isArray(b?.rows) ? b.rows : []).slice(0, 15).map((row) => ({
+      key: row.key,
+      label: cleanStr(row.label, 80, String(row.key)),
+      prev: clampInt(row.prev, 0, 1000000, 0),
+      curr: clampInt(row.curr, 0, 1000000, 0),
+      varPct: clampNum(row.varPct, -10000, 1000000, 0),
+      diffAbs: clampInt(row.diffAbs, -1000000, 1000000, 0),
+    })),
+    total: {
+      prev: clampInt(b?.total?.prev, 0, 1000000, 0),
+      curr: clampInt(b?.total?.curr, 0, 1000000, 0),
+      varPct: clampNum(b?.total?.varPct, -10000, 1000000, 0),
+      diffAbs: clampInt(b?.total?.diffAbs, -1000000, 1000000, 0),
+    },
+  });
+
+  const rawYears = Array.isArray(payload.comparisonYears) ? payload.comparisonYears : [];
+  const comparisonYears: [number, number, number] = [
+    clampInt(rawYears[0], 2015, 2100, year - 2),
+    clampInt(rawYears[1], 2015, 2100, year - 1),
+    clampInt(rawYears[2], 2015, 2100, year),
+  ];
+
+  return {
+    id,
+    year,
+    weekNumber,
+    weekLabel,
+    dateRange: cleanStr(payload.dateRange, 100, `SEMANA ${weekNumber} — AÑO ${year}`),
+    accumulatedRange: cleanStr(
+      payload.accumulatedRange,
+      100,
+      `01ENE${String(year).slice(-2)} AL CIERRE SEM ${weekNumber}`
+    ),
+    sourceFileName: cleanStr(payload.sourceFileName, 160, `TRUJILLO_${weekLabel}.pdf`),
+    nationalGeneral: sanitizeRank(payload.nationalGeneral),
+    nationalHomicide: sanitizeRank(payload.nationalHomicide),
+    comparisonYears,
+    multiYearIndicators: (Array.isArray(payload.multiYearIndicators)
+      ? payload.multiYearIndicators
+      : []
+    )
+      .slice(0, 15)
+      .map((row) => ({
+        key: row.key,
+        label: cleanStr(row.label, 80, String(row.key)),
+        y0: clampInt(row.y0, 0, 1000000, 0),
+        y1: clampInt(row.y1, 0, 1000000, 0),
+        y2: clampInt(row.y2, 0, 1000000, 0),
+        varY0vsY2: clampNum(row.varY0vsY2, -10000, 1000000, 0),
+        varY1vsY2: clampNum(row.varY1vsY2, -10000, 1000000, 0),
+      })),
+    multiYearTotal: {
+      y0: clampInt(payload.multiYearTotal?.y0, 0, 1000000, 0),
+      y1: clampInt(payload.multiYearTotal?.y1, 0, 1000000, 0),
+      y2: clampInt(payload.multiYearTotal?.y2, 0, 1000000, 0),
+      varY0vsY2: clampNum(payload.multiYearTotal?.varY0vsY2, -10000, 1000000, 0),
+      varY1vsY2: clampNum(payload.multiYearTotal?.varY1vsY2, -10000, 1000000, 0),
+    },
+    municipalities: (Array.isArray(payload.municipalities) ? payload.municipalities : [])
+      .slice(0, 25)
+      .map((m) => ({
+        municipioId: cleanStr(m.municipioId, 60, 'trujillo'),
+        municipio: cleanStr(m.municipio, 80, 'Trujillo'),
+        homicidio: clampInt(m.homicidio, 0, 100000, 0),
+        lesionesPersonales: clampInt(m.lesionesPersonales, 0, 100000, 0),
+        hurto: clampInt(m.hurto, 0, 100000, 0),
+        hurtoVehiculo: clampInt(m.hurtoVehiculo, 0, 100000, 0),
+        robo: clampInt(m.robo, 0, 100000, 0),
+        roboVehiculo: clampInt(m.roboVehiculo, 0, 100000, 0),
+        secuestro: clampInt(m.secuestro, 0, 100000, 0),
+        violacion: clampInt(m.violacion, 0, 100000, 0),
+        violenciaFisica: clampInt(m.violenciaFisica, 0, 100000, 0),
+        extorsion: clampInt(m.extorsion, 0, 100000, 0),
+        delitosInformaticos: clampInt(m.delitosInformaticos, 0, 100000, 0),
+        total: clampInt(m.total, 0, 1000000, 0),
+      })),
+    weeklyYoY: sanitizeWeeklyBlock(
+      payload.weeklyYoY,
+      `SEM_${String(weekNumber).padStart(2, '0')}_${year - 1}`
+    ),
+    weeklyWoW: sanitizeWeeklyBlock(
+      payload.weeklyWoW,
+      `SEM_${String(weekNumber > 1 ? weekNumber - 1 : 52).padStart(2, '0')}_${
+        weekNumber > 1 ? year : year - 1
+      }`
+    ),
+    characterization: (Array.isArray(payload.characterization) ? payload.characterization : [])
+      .slice(0, 10)
+      .map((g) => ({
+        category: cleanStr(g.category, 60, 'Caracterización'),
+        title: cleanStr(g.title, 100, 'Caracterización Semanal'),
+        items: (Array.isArray(g.items) ? g.items : []).slice(0, 10).map((it) => ({
+          label: cleanStr(it.label, 80, 'Registro'),
+          pct: clampNum(it.pct, 0, 100, 0),
+        })),
+      })),
+    cuadrantePrevYear: clampInt(payload.cuadrantePrevYear, 2019, 2100, year - 1),
+    cuadranteCurrYear: clampInt(payload.cuadranteCurrYear, 2020, 2100, year),
+    cuadranteTables: (Array.isArray(payload.cuadranteTables) ? payload.cuadranteTables : [])
+      .slice(0, 15)
+      .map((t) => ({
+        crimeKey: t.crimeKey,
+        crimeLabel: cleanStr(t.crimeLabel, 80, 'Incidencia'),
+        highlight: cleanStr(t.highlight, 300, ''),
+        rows: (Array.isArray(t.rows) ? t.rows : []).slice(0, 25).map((r, idx) => ({
+          rank: clampInt(r.rank, 1, 50, idx + 1),
+          municipio: cleanStr(r.municipio, 80, 'Trujillo'),
+          parroquia: cleanStr(r.parroquia, 80, ''),
+          cuadrante: cleanStr(r.cuadrante, 40, ''),
+          prevYear: clampInt(r.prevYear, 0, 100000, 0),
+          currYear: clampInt(r.currYear, 0, 100000, 0),
+          varPct: clampNum(r.varPct, -10000, 1000000, 0),
+        })),
+      })),
+  };
 }

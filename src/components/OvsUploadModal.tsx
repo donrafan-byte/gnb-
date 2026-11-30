@@ -264,7 +264,7 @@ export const OvsUploadModal: React.FC<OvsUploadModalProps> = ({
           {error && (
             <div className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-              <span>{error}</span>
+              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{error}</span>
             </div>
           )}
 

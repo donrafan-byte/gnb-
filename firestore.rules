@@ -654,38 +654,38 @@ service cloud.firestore {
       return rankObj is map
         && rankObj.keys().hasAll(['rank', 'count', 'pct', 'nationalTotal'])
         && rankObj.keys().hasOnly(['rank', 'count', 'pct', 'nationalTotal'])
-        && rankObj.rank is int && rankObj.rank >= 0 && rankObj.rank <= 30
-        && rankObj.count is int && rankObj.count >= 0 && rankObj.count <= 1000000
+        && rankObj.rank is number && rankObj.rank >= 0 && rankObj.rank <= 30
+        && rankObj.count is number && rankObj.count >= 0 && rankObj.count <= 1000000
         && rankObj.pct is number && rankObj.pct >= 0 && rankObj.pct <= 100
-        && rankObj.nationalTotal is int && rankObj.nationalTotal >= 0 && rankObj.nationalTotal <= 5000000;
+        && rankObj.nationalTotal is number && rankObj.nationalTotal >= 0 && rankObj.nationalTotal <= 5000000;
     }
 
     function isValidOvsMultiYearTotal(tot) {
       return tot is map
         && tot.keys().hasAll(['y0', 'y1', 'y2', 'varY0vsY2', 'varY1vsY2'])
         && tot.keys().hasOnly(['y0', 'y1', 'y2', 'varY0vsY2', 'varY1vsY2'])
-        && tot.y0 is int && tot.y0 >= 0 && tot.y0 <= 1000000
-        && tot.y1 is int && tot.y1 >= 0 && tot.y1 <= 1000000
-        && tot.y2 is int && tot.y2 >= 0 && tot.y2 <= 1000000
-        && tot.varY0vsY2 is number && tot.varY0vsY2 >= -10000 && tot.varY0vsY2 <= 100000
-        && tot.varY1vsY2 is number && tot.varY1vsY2 >= -10000 && tot.varY1vsY2 <= 100000;
+        && tot.y0 is number && tot.y0 >= 0 && tot.y0 <= 1000000
+        && tot.y1 is number && tot.y1 >= 0 && tot.y1 <= 1000000
+        && tot.y2 is number && tot.y2 >= 0 && tot.y2 <= 1000000
+        && tot.varY0vsY2 is number && tot.varY0vsY2 >= -10000 && tot.varY0vsY2 <= 1000000
+        && tot.varY1vsY2 is number && tot.varY1vsY2 >= -10000 && tot.varY1vsY2 <= 1000000;
     }
 
     function isValidOvsWeeklyBlock(blk) {
       return blk is map
         && blk.keys().hasAll(['prevLabel', 'currLabel', 'caption', 'rows', 'total'])
         && blk.keys().hasOnly(['prevLabel', 'currLabel', 'caption', 'rows', 'total'])
-        && blk.prevLabel is string && blk.prevLabel.size() <= 32
-        && blk.currLabel is string && blk.currLabel.size() <= 32
-        && blk.caption is string && blk.caption.size() <= 160
-        && blk.rows is list && blk.rows.size() <= 15
+        && blk.prevLabel is string && blk.prevLabel.size() <= 40
+        && blk.currLabel is string && blk.currLabel.size() <= 40
+        && blk.caption is string && blk.caption.size() <= 240
+        && blk.rows is list && blk.rows.size() <= 20
         && blk.total is map
         && blk.total.keys().hasAll(['prev', 'curr', 'varPct', 'diffAbs'])
         && blk.total.keys().hasOnly(['prev', 'curr', 'varPct', 'diffAbs'])
-        && blk.total.prev is int && blk.total.prev >= 0 && blk.total.prev <= 100000
-        && blk.total.curr is int && blk.total.curr >= 0 && blk.total.curr <= 100000
-        && blk.total.varPct is number && blk.total.varPct >= -10000 && blk.total.varPct <= 100000
-        && blk.total.diffAbs is int && blk.total.diffAbs >= -100000 && blk.total.diffAbs <= 100000;
+        && blk.total.prev is number && blk.total.prev >= 0 && blk.total.prev <= 1000000
+        && blk.total.curr is number && blk.total.curr >= 0 && blk.total.curr <= 1000000
+        && blk.total.varPct is number && blk.total.varPct >= -10000 && blk.total.varPct <= 1000000
+        && blk.total.diffAbs is number && blk.total.diffAbs >= -1000000 && blk.total.diffAbs <= 1000000;
     }
 
     function isValidOvsWeeklyReport(data, reportId) {
@@ -709,26 +709,26 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
-        && data.uploadedBy is string && data.uploadedBy.size() >= 2 && data.uploadedBy.size() <= 120
-        && data.year is int && data.year >= 2020 && data.year <= 2100
-        && data.weekNumber is int && data.weekNumber >= 1 && data.weekNumber <= 53
-        && data.weekLabel is string && data.weekLabel.size() >= 8 && data.weekLabel.size() <= 24
-        && data.dateRange is string && data.dateRange.size() >= 3 && data.dateRange.size() <= 80
-        && data.accumulatedRange is string && data.accumulatedRange.size() >= 3 && data.accumulatedRange.size() <= 80
-        && data.sourceFileName is string && data.sourceFileName.size() >= 3 && data.sourceFileName.size() <= 160
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 150
+        && data.year is number && data.year >= 2020 && data.year <= 2100
+        && data.weekNumber is number && data.weekNumber >= 1 && data.weekNumber <= 53
+        && data.weekLabel is string && data.weekLabel.size() >= 6 && data.weekLabel.size() <= 32
+        && data.dateRange is string && data.dateRange.size() >= 1 && data.dateRange.size() <= 120
+        && data.accumulatedRange is string && data.accumulatedRange.size() >= 1 && data.accumulatedRange.size() <= 120
+        && data.sourceFileName is string && data.sourceFileName.size() >= 1 && data.sourceFileName.size() <= 200
         && isValidOvsRank(data.nationalGeneral)
         && isValidOvsRank(data.nationalHomicide)
         && data.comparisonYears is list && data.comparisonYears.size() == 3
-        && data.comparisonYears[0] is int && data.comparisonYears[1] is int && data.comparisonYears[2] is int
-        && data.multiYearIndicators is list && data.multiYearIndicators.size() <= 15
+        && data.comparisonYears[0] is number && data.comparisonYears[1] is number && data.comparisonYears[2] is number
+        && data.multiYearIndicators is list && data.multiYearIndicators.size() <= 20
         && isValidOvsMultiYearTotal(data.multiYearTotal)
-        && data.municipalities is list && data.municipalities.size() <= 25
+        && data.municipalities is list && data.municipalities.size() <= 30
         && isValidOvsWeeklyBlock(data.weeklyYoY)
         && isValidOvsWeeklyBlock(data.weeklyWoW)
-        && data.characterization is list && data.characterization.size() <= 10
-        && data.cuadrantePrevYear is int && data.cuadrantePrevYear >= 2019 && data.cuadrantePrevYear <= 2100
-        && data.cuadranteCurrYear is int && data.cuadranteCurrYear >= 2020 && data.cuadranteCurrYear <= 2100
-        && data.cuadranteTables is list && data.cuadranteTables.size() <= 15
+        && data.characterization is list && data.characterization.size() <= 15
+        && data.cuadrantePrevYear is number && data.cuadrantePrevYear >= 2019 && data.cuadrantePrevYear <= 2100
+        && data.cuadranteCurrYear is number && data.cuadranteCurrYear >= 2020 && data.cuadranteCurrYear <= 2100
+        && data.cuadranteTables is list && data.cuadranteTables.size() <= 20
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

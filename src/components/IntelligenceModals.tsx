@@ -14,6 +14,7 @@ import {
   type ThreatLevel,
 } from '../types/operations';
 import { clampTrujilloCoords } from '../lib/geo';
+import { GeoCoordInput } from './GeoCoordInput';
 
 export type GangFormPayload = Omit<
   GangZone,
@@ -185,8 +186,8 @@ export const GangZoneFormModal: React.FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-6">
+          <div className="space-y-3">
+            <div>
               <label className="block text-xs text-slate-400 mb-1">Sector de Operación</label>
               <input
                 type="text"
@@ -198,26 +199,18 @@ export const GangZoneFormModal: React.FC<{
                 className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-sm text-white"
               />
             </div>
-            <div className="sm:col-span-3">
-              <label className="block text-xs text-slate-400 mb-1">Latitud</label>
-              <input
-                type="number"
-                step="0.0001"
-                required
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs font-mono-tabular text-white"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <GeoCoordInput
+                axis="lat"
+                label="Latitud Geográfica"
+                value={Number(lat)}
+                onChange={(next) => setLat(next.toFixed(6))}
               />
-            </div>
-            <div className="sm:col-span-3">
-              <label className="block text-xs text-slate-400 mb-1">Longitud</label>
-              <input
-                type="number"
-                step="0.0001"
-                required
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs font-mono-tabular text-white"
+              <GeoCoordInput
+                axis="lng"
+                label="Longitud Geográfica"
+                value={Number(lng)}
+                onChange={(next) => setLng(next.toFixed(6))}
               />
             </div>
           </div>
@@ -404,8 +397,8 @@ export const FriendlyForceFormModal: React.FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-6">
+          <div className="space-y-3">
+            <div>
               <label className="block text-xs text-slate-400 mb-1">Sector / Jurisdicción</label>
               <input
                 type="text"
@@ -417,26 +410,18 @@ export const FriendlyForceFormModal: React.FC<{
                 className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-sm text-white"
               />
             </div>
-            <div className="sm:col-span-3">
-              <label className="block text-xs text-slate-400 mb-1">Latitud</label>
-              <input
-                type="number"
-                step="0.0001"
-                required
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs font-mono-tabular text-white"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <GeoCoordInput
+                axis="lat"
+                label="Latitud Geográfica"
+                value={Number(lat)}
+                onChange={(next) => setLat(next.toFixed(6))}
               />
-            </div>
-            <div className="sm:col-span-3">
-              <label className="block text-xs text-slate-400 mb-1">Longitud</label>
-              <input
-                type="number"
-                step="0.0001"
-                required
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs font-mono-tabular text-white"
+              <GeoCoordInput
+                axis="lng"
+                label="Longitud Geográfica"
+                value={Number(lng)}
+                onChange={(next) => setLng(next.toFixed(6))}
               />
             </div>
           </div>

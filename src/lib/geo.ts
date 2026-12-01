@@ -83,8 +83,127 @@ export function inferOperationModeFromCoords(lat: number, lng: number): Operatio
   return 'terrestre';
 }
 
+export type LatHemisphere = 'N' | 'S';
+export type LngHemisphere = 'E' | 'O';
+export type GeoHemisphere = LatHemisphere | LngHemisphere;
+
+export interface DmsParts {
+  degrees: number;
+  minutes: number;
+  seconds: number;
+  hemisphere: GeoHemisphere;
+}
+
+export function decimalToDms(value: number, axis: 'lat' | 'lng'): DmsParts {
+  const defaultHemisphere: GeoHemisphere = axis === 'lat' ? 'N' : 'O';
+  if (!Number.isFinite(value)) {
+    return { degrees: 0, minutes: 0, seconds: 0, hemisphere: defaultHemisphere };
+  }
+  const hemisphere: GeoHemisphere =
+    axis === 'lat' ? (value < 0 ? 'S' : 'N') : value < 0 ? 'O' : 'E';
+  const totalTenthsOfSecond = Math.round(Math.abs(value) * 36000);
+  const degrees = Math.floor(totalTenthsOfSecond / 36000);
+  const remAfterDeg = totalTenthsOfSecond % 36000;
+  const minutes = Math.floor(remAfterDeg / 600);
+  const seconds = (remAfterDeg % 600) / 10;
+  return { degrees, minutes, seconds, hemisphere };
+}
+
+export function dmsToDecimal(
+  degrees: number,
+  minutes: number,
+  seconds: number,
+  hemisphere: GeoHemisphere | 'W'
+): number {
+  const safeDeg = Number.isFinite(degrees) ? Math.abs(degrees) : 0;
+  const safeMin = Number.isFinite(minutes) ? Math.abs(minutes) : 0;
+  const safeSec = Number.isFinite(seconds) ? Math.abs(seconds) : 0;
+  const abs = safeDeg + safeMin / 60 + safeSec / 3600;
+  const sign = hemisphere === 'S' || hemisphere === 'O' || hemisphere === 'W' ? -1 : 1;
+  return Number((sign * abs).toFixed(6));
+}
+
+export function formatDmsPart(value: number, axis: 'lat' | 'lng'): string {
+  const { degrees, minutes, seconds, hemisphere } = decimalToDms(value, axis);
+  const degStr = String(degrees).padStart(2, '0');
+  const minStr = String(minutes).padStart(2, '0');
+  const secStr = seconds.toFixed(1).padStart(4, '0');
+  return `${degStr}°${minStr}'${secStr}" ${hemisphere}`;
+}
+
 export function formatCoords(lat: number, lng: number): string {
-  return `${lat.toFixed(4)}° N, ${Math.abs(lng).toFixed(4)}° O`;
+  return `${formatDmsPart(lat, 'lat')}, ${formatDmsPart(lng, 'lng')}`;
+}
+
+/**
+ * Parses either geographic DMS/DM coordinates (e.g. `09°28'06.6" N, 71°03'59.4" O`
+ * or `9°28'7"N 71°03'59"W`) or decimal coordinates (`9.4685, -71.0665`).
+ */
+export function parseGeographicCoords(input: string): { lat: number; lng: number } | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  // 1. Geographic DMS or DM pair (supports °, ', ", ′, ″, N/S/E/O/W before or after)
+  const dmsToken =
+    /([NSEOW])?\s*(\d{1,3})\s*[°º]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:['’′]\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:["”″]|'')?)?)?\s*([NSEOW])?/gi;
+  const matches = Array.from(trimmed.matchAll(dmsToken)).filter(
+    (m) => m[0].trim().length >= 4
+  );
+
+  if (matches.length === 2) {
+    let latVal: number | null = null;
+    let lngVal: number | null = null;
+
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i];
+      const deg = Number(m[2]);
+      const min = Number(m[3].replace(',', '.'));
+      const sec = m[4] ? Number(m[4].replace(',', '.')) : 0;
+      const hemiRaw = (m[1] || m[5] || '').toUpperCase();
+      if (!Number.isFinite(deg) || !Number.isFinite(min) || !Number.isFinite(sec)) return null;
+      if (min >= 60 || sec >= 60) return null;
+
+      if (hemiRaw === 'N' || hemiRaw === 'S') {
+        latVal = dmsToDecimal(deg, min, sec, hemiRaw);
+      } else if (hemiRaw === 'E' || hemiRaw === 'O' || hemiRaw === 'W') {
+        lngVal = dmsToDecimal(deg, min, sec, hemiRaw === 'W' ? 'O' : hemiRaw);
+      } else if (i === 0 && latVal === null) {
+        latVal = dmsToDecimal(deg, min, sec, 'N');
+      } else if (lngVal === null) {
+        lngVal = dmsToDecimal(deg, min, sec, 'O');
+      }
+    }
+
+    if (
+      latVal !== null &&
+      lngVal !== null &&
+      latVal >= -90 &&
+      latVal <= 90 &&
+      lngVal >= -180 &&
+      lngVal <= 180
+    ) {
+      return { lat: latVal, lng: lngVal };
+    }
+  }
+
+  // 2. Fallback: decimal degrees pair (e.g. pasted from Google Maps)
+  const decMatch = trimmed.match(/^(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})$/);
+  if (decMatch) {
+    const lat = Number(decMatch[1]);
+    const lng = Number(decMatch[2]);
+    if (
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180
+    ) {
+      return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+    }
+  }
+
+  return null;
 }
 
 export function sanitizePhoneForTel(phone: string): string {

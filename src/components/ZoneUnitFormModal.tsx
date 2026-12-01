@@ -14,6 +14,7 @@ import {
   type ZoneUnitStatus,
 } from '../types/operations';
 import { getCompaniasForDestacamento } from '../data/czgnb23Structure';
+import { GeoCoordInput } from './GeoCoordInput';
 
 export interface ZoneUnitFormValues {
   codigo: string;
@@ -481,57 +482,47 @@ export const ZoneUnitFormModal: React.FC<ZoneUnitFormModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Frecuencia Radio
-              </label>
-              <input
-                type="text"
-                value={frecuenciaRadio}
-                onChange={(e) => setFrecuenciaRadio(e.target.value)}
-                maxLength={40}
-                placeholder="VHF 154.650 MHz"
-                className="w-full px-2.5 py-2 bg-[#0B1117] border border-slate-700 rounded text-white font-mono-tabular focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Latitud (Trujillo) *
-              </label>
-              <input
-                type="number"
-                step="0.000001"
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                required
-                className="w-full px-2.5 py-2 bg-[#0B1117] border border-slate-700 rounded text-white font-mono-tabular focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Longitud (Trujillo) *
-              </label>
-              <div className="flex gap-1.5">
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Frecuencia Radio
+                </label>
                 <input
-                  type="number"
-                  step="0.000001"
-                  value={lng}
-                  onChange={(e) => setLng(e.target.value)}
-                  required
+                  type="text"
+                  value={frecuenciaRadio}
+                  onChange={(e) => setFrecuenciaRadio(e.target.value)}
+                  maxLength={40}
+                  placeholder="VHF 154.650 MHz"
                   className="w-full px-2.5 py-2 bg-[#0B1117] border border-slate-700 rounded text-white font-mono-tabular focus:outline-none focus:border-emerald-500"
                 />
+              </div>
+              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={handleCaptureGps}
-                  className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-600 rounded cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-600 rounded text-xs font-semibold cursor-pointer"
                   title="Usar mi GPS actual"
                 >
                   <Crosshair className="w-4 h-4" />
+                  <span>Usar mi GPS actual</span>
                 </button>
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <GeoCoordInput
+                axis="lat"
+                label="Latitud Geográfica (Trujillo) *"
+                value={Number(lat)}
+                onChange={(next) => setLat(next.toFixed(6))}
+              />
+              <GeoCoordInput
+                axis="lng"
+                label="Longitud Geográfica (Trujillo) *"
+                value={Number(lng)}
+                onChange={(next) => setLng(next.toFixed(6))}
+              />
             </div>
           </div>
 

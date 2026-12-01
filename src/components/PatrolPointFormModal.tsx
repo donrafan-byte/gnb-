@@ -28,8 +28,10 @@ import {
 } from '../data/trujilloCuadrantes';
 import {
   findTrujilloMunicipalityAtCoords,
+  formatCoords,
   inferOperationModeFromCoords,
 } from '../lib/geo';
+import { GeoCoordInput } from './GeoCoordInput';
 import { GeoPhotoPicker } from './GeoPhotoPicker';
 
 export type PatrolPointFormPayload = Omit<
@@ -353,8 +355,7 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-300 min-w-0">
                 <span className="font-mono-tabular text-slate-200">
-                  {Number.isFinite(numericLat) ? numericLat.toFixed(5) : '0'},{' '}
-                  {Number.isFinite(numericLng) ? numericLng.toFixed(5) : '0'}
+                  {formatCoords(numericLat, numericLng)}
                 </span>
                 <span className="text-slate-600">·</span>
                 <span className="truncate text-slate-400">Por: {patrulladoPor}</span>
@@ -387,32 +388,26 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
 
             {showAdvancedMeta && (
               <div className="pt-2 border-t border-slate-800 space-y-2.5">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <GeoCoordInput
+                    axis="lat"
+                    label="Latitud Geográfica"
+                    value={numericLat}
+                    onChange={(next) => setLat(next.toFixed(6))}
+                    compact
+                    bgClass="bg-[#111822]"
+                  />
+                  <GeoCoordInput
+                    axis="lng"
+                    label="Longitud Geográfica"
+                    value={numericLng}
+                    onChange={(next) => setLng(next.toFixed(6))}
+                    compact
+                    bgClass="bg-[#111822]"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-0.5">Latitud</label>
-                    <input
-                      type="number"
-                      step="0.000001"
-                      required
-                      aria-label="Latitud"
-                      value={lat}
-                      onChange={(e) => setLat(e.target.value)}
-                      className="w-full bg-[#111822] border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono-tabular text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-400 mb-0.5">Longitud</label>
-                    <input
-                      type="number"
-                      step="0.000001"
-                      required
-                      aria-label="Longitud"
-                      value={lng}
-                      onChange={(e) => setLng(e.target.value)}
-                      className="w-full bg-[#111822] border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono-tabular text-white"
-                    />
-                  </div>
-                  <div className="col-span-2 sm:col-span-1">
                     <label className="block text-[10px] text-slate-400 mb-0.5">Ámbito</label>
                     <select
                       value={modalidad}

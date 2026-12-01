@@ -34,7 +34,7 @@ export function buildGeoCoordStamp(lat: number, lng: number): string {
     minute: '2-digit',
     hour12: false,
   });
-  return `${lat.toFixed(5)}, ${lng.toFixed(5)} (${formatCoords(lat, lng)}) · ${dateStr}`.slice(0, 140);
+  return `${formatCoords(lat, lng)} · ${dateStr}`.slice(0, 140);
 }
 
 /**
@@ -103,7 +103,7 @@ export async function stampAndCompressGeoPhoto(
   ctx.font = `600 ${coordFontSize}px monospace`;
   ctx.fillStyle = '#F8FAFC';
   const sectorSuffix = opts.sector?.trim() ? ` · ${opts.sector.trim().slice(0, 38)}` : '';
-  const coordLine = `GPS: ${opts.lat.toFixed(6)}, ${opts.lng.toFixed(6)} (${formatCoords(opts.lat, opts.lng)})${sectorSuffix}`;
+  const coordLine = `GEO: ${formatCoords(opts.lat, opts.lng)}${sectorSuffix}`;
   ctx.fillText(coordLine, padX, targetH - barHeight + barHeight * 0.72, targetW - padX * 2);
 
   const qualities = [0.78, 0.68, 0.58, 0.48, 0.38];

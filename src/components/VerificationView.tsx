@@ -768,7 +768,7 @@ export const VerificationView: React.FC<VerificationViewProps> = ({
         VERIFICATION_RESULT_LABELS[l.resultado],
         l.sector.replace(/;/g, ','),
         l.verificadoPor.replace(/;/g, ','),
-        `${l.lat.toFixed(5)},${l.lng.toFixed(5)}`,
+        formatCoords(l.lat, l.lng),
         l.observaciones.replace(/;/g, ','),
       ].join(';')
     );

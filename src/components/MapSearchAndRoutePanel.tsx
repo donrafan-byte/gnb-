@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useLeafletMap } from '../lib/leafletMap';
 import { TRUJILLO_SECTORS, type Commission } from '../types/operations';
-import { distanceKm, formatCoords } from '../lib/geo';
+import { distanceKm, formatCoords, parseGeographicCoords } from '../lib/geo';
 
 export interface MapPlacePoint {
   label: string;
@@ -107,14 +107,7 @@ function formatDurationMillis(ms: number): string {
 }
 
 function parseDirectCoordinates(input: string): { lat: number; lng: number } | null {
-  const trimmed = input.trim();
-  const match = trimmed.match(/^(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})$/);
-  if (!match) return null;
-  const lat = Number(match[1]);
-  const lng = Number(match[2]);
-  if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-  return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+  return parseGeographicCoords(input);
 }
 
 function formatOsrmStepInstruction(step: OsrmStep): string {
@@ -888,7 +881,7 @@ export const MapSearchAndRoutePanel: React.FC<MapSearchAndRoutePanelProps> = ({
             value={searchText}
             onChangeText={setSearchText}
             onSelectPoint={handleSearchPick}
-            placeholder="Buscar sitio, calle, poblado o lat, lng..."
+            placeholder="Buscar sitio, calle o coord. (09°28'06&quot;N 71°03'59&quot;O)..."
             commissions={commissions}
             onClear={() => onSelectSearchedPlace(null)}
           />

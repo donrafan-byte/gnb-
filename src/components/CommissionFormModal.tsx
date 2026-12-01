@@ -24,6 +24,7 @@ import {
   getCompaniasForDestacamento,
   getPuestosForCompania,
 } from '../data/czgnb23Structure';
+import { GeoCoordInput } from './GeoCoordInput';
 
 export type CommissionFormPayload = Omit<
   Commission,
@@ -758,8 +759,8 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-8">
+            <div className="space-y-3">
+              <div>
                 <label className="block text-xs text-slate-400 mb-1">Sector / Corredor</label>
                 <input
                   type="text"
@@ -771,26 +772,18 @@ export const CommissionFormModal: React.FC<CommissionFormModalProps> = ({
                   className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs text-slate-400 mb-1">Latitud</label>
-                <input
-                  type="number"
-                  step="0.0001"
-                  required
-                  value={lat}
-                  onChange={(e) => setLat(e.target.value)}
-                  className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-sm font-mono-tabular text-white focus:outline-none focus:border-emerald-500"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <GeoCoordInput
+                  axis="lat"
+                  label="Latitud Geográfica"
+                  value={Number(lat)}
+                  onChange={(next) => setLat(next.toFixed(6))}
                 />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs text-slate-400 mb-1">Longitud</label>
-                <input
-                  type="number"
-                  step="0.0001"
-                  required
-                  value={lng}
-                  onChange={(e) => setLng(e.target.value)}
-                  className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-sm font-mono-tabular text-white focus:outline-none focus:border-emerald-500"
+                <GeoCoordInput
+                  axis="lng"
+                  label="Longitud Geográfica"
+                  value={Number(lng)}
+                  onChange={(next) => setLng(next.toFixed(6))}
                 />
               </div>
             </div>

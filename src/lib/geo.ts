@@ -8,8 +8,39 @@ import {
   type OperationMode,
 } from '../types/operations';
 import { getCuadranteByCode } from '../data/trujilloCuadrantes';
+import {
+  TRUJILLO_MUNICIPALITY_BOUNDARIES,
+  type LatLngPoint,
+  type MunicipalityBoundary,
+} from '../data/trujilloBoundaries';
 
 const EARTH_RADIUS_KM = 6371;
+
+function pointInPolygon(lat: number, lng: number, polygon: LatLngPoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].lng;
+    const yi = polygon[i].lat;
+    const xj = polygon[j].lng;
+    const yj = polygon[j].lat;
+    const intersects =
+      yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+export function findTrujilloMunicipalityAtCoords(
+  lat: number,
+  lng: number
+): MunicipalityBoundary | null {
+  for (const mun of TRUJILLO_MUNICIPALITY_BOUNDARIES) {
+    if (pointInPolygon(lat, lng, mun.polygon)) {
+      return mun;
+    }
+  }
+  return null;
+}
 
 export function distanceKm(
   a: { lat: number; lng: number },

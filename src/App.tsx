@@ -3,6 +3,7 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
@@ -106,12 +107,13 @@ import {
   type ZoneUnit,
   type ZoneUnitStatus,
 } from './types/operations';
-import type { CuadrantePaz } from './data/trujilloCuadrantes';
+import { findNearestCuadrante, type CuadrantePaz } from './data/trujilloCuadrantes';
 import { INITIAL_OVS_REPORTS } from './data/initialOvsReports';
 import { TRUJILLO_MUNICIPALITY_BOUNDARIES } from './data/trujilloBoundaries';
 import {
   clampTrujilloCoords,
   evaluateCommissionDeviation,
+  findTrujilloMunicipalityAtCoords,
   formatCoords,
   playIncidentAlertTone,
   playTacticalAlertTone,
@@ -473,12 +475,14 @@ export default function App() {
     defaultCoords?: { lat: number; lng: number } | null;
   }>({ open: false, editing: null, defaultDestacamento: 'D-231' });
   const [relocatingUnit, setRelocatingUnit] = useState<ZoneUnit | null>(null);
+  const [relocatingIncident, setRelocatingIncident] = useState<Incident | null>(null);
   const [deleteUnitCandidate, setDeleteUnitCandidate] = useState<ZoneUnit | null>(null);
   const [deletingUnitBusy, setDeletingUnitBusy] = useState(false);
   const [incidentModal, setIncidentModal] = useState<{
     open: boolean;
     coords: { lat: number; lng: number };
     commissionId: string;
+    editing?: Incident | null;
     defaultTipo?: IncidentType;
     defaultCuadrantePaz?: string;
     defaultMunicipio?: string;
@@ -2655,8 +2659,139 @@ export default function App() {
     }
   };
 
-  const handleSaveIncident = async (payload: IncidentFormPayload) => {
-    if (!user || !canOperateField) return;
+  const canModifyIncident = useCallback(
+    (inc: Incident): boolean => {
+      if (!user) return false;
+      if (isCommandAdmin) return true;
+      if (!canOperateField || inc.estado === 'cerrada') return false;
+      return canEditCatalogs || inc.ownerId === user.uid;
+    },
+    [user, isCommandAdmin, canOperateField, canEditCatalogs]
+  );
+
+  const handleSaveIncident = async (
+    payload: IncidentFormPayload,
+    existingIncident?: Incident | null
+  ) => {
+    if (!user) return;
+
+    const isHighImpact =
+      payload.severidad === 'critica' ||
+      isViolentIncidentType(payload.tipo) ||
+      isPublicOrderIncidentType(payload.tipo) ||
+      (payload.fallecidos ?? 0) > 0;
+    const extraMeta = [
+      payload.cuadrantePaz ? `Cuadrante ${payload.cuadrantePaz}` : '',
+      payload.viaAfectada ? `Vía: ${payload.viaAfectada}` : '',
+      payload.pasoHabilitado ? ROAD_ACCESS_STATUS_LABELS[payload.pasoHabilitado] : '',
+      payload.servicioPublico ? `Servicio: ${payload.servicioPublico}` : '',
+      (payload.personasConcentradas ?? 0) > 0 ? `~${payload.personasConcentradas} pers.` : '',
+      (payload.fallecidos ?? 0) > 0 ? `Fallecidos: ${payload.fallecidos}` : '',
+      (payload.lesionados ?? 0) > 0 ? `Lesionados: ${payload.lesionados}` : '',
+      payload.drogaTipo
+        ? `Droga: ${payload.drogaTipo}${payload.drogaPeso ? ` (${payload.drogaPeso}${payload.drogaUnidad || 'g'})` : ''}`
+        : '',
+      payload.armaMarca || payload.armaCalibre
+        ? `Arma: ${[payload.armaTipo, payload.armaMarca, payload.armaCalibre].filter(Boolean).join(' ')}${payload.armaConMunicion ? ` · ${payload.armaCantidadMunicion ?? 0} cart.` : ' · Sin munición'}`
+        : '',
+      payload.solicitadoTribunal
+        ? `Solicitado: ${payload.solicitadoCedula || payload.solicitadoNombre || ''} (${payload.solicitadoTribunal})`
+        : '',
+      (payload.detenidosCount ?? 0) > 0 ? `Aprehendidos: ${payload.detenidosCount}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    if (existingIncident) {
+      if (!canModifyIncident(existingIncident)) {
+        throw new Error(
+          existingIncident.estado === 'cerrada'
+            ? 'Esta novedad ya está cerrada; solo el Administrador puede modificar registros cerrados.'
+            : 'Solo el creador de la novedad o un Supervisor/Administrador puede modificarla.'
+        );
+      }
+
+      const optionalKeys: (keyof IncidentFormPayload)[] = [
+        'parroquia',
+        'fallecidos',
+        'lesionados',
+        'vehiculosInvolucrados',
+        'causaProbable',
+        'viaAfectada',
+        'placasInvolucradas',
+        'servicioPublico',
+        'personasConcentradas',
+        'pasoHabilitado',
+        'detenidosCount',
+        'drogaTipo',
+        'drogaPresentacion',
+        'drogaPeso',
+        'drogaUnidad',
+        'drogaCantidad',
+        'armaTipo',
+        'armaMarca',
+        'armaCalibre',
+        'armaSerial',
+        'armaConMunicion',
+        'armaCantidadMunicion',
+        'solicitadoNombre',
+        'solicitadoCedula',
+        'solicitadoTribunal',
+        'solicitadoCausa',
+        'solicitadoFechaOrden',
+        'vehiculoDetalle',
+        'bienesAfectados',
+      ];
+
+      const updateData: Record<string, unknown> = {
+        titulo: payload.titulo,
+        tipo: payload.tipo,
+        severidad: payload.severidad,
+        modalidad: payload.modalidad,
+        sector: payload.sector,
+        municipio: payload.municipio,
+        cuadrantePaz: payload.cuadrantePaz ?? '',
+        descripcion: payload.descripcion,
+        commissionId: payload.commissionId,
+        reportadoPor: payload.reportadoPor,
+        lat: payload.lat,
+        lng: payload.lng,
+        estado: payload.estado,
+        fotoDataUrl: payload.fotoDataUrl ?? '',
+        fotoCoordenadas: payload.fotoCoordenadas ?? '',
+        updatedAt: serverTimestamp(),
+      };
+
+      for (const key of optionalKeys) {
+        if (payload[key] !== undefined) {
+          updateData[key] = payload[key];
+        } else if (existingIncident[key] !== undefined) {
+          updateData[key] = deleteField();
+        }
+      }
+
+      try {
+        await updateDoc(doc(db, 'incidents', existingIncident.id), updateData);
+        const auditResumen = `Modificó novedad "${payload.titulo}" (${INCIDENT_TYPE_LABELS[payload.tipo]}) en ${payload.municipio} · ${payload.sector}${extraMeta ? ` (${extraMeta})` : ''}.`.slice(
+          0,
+          300
+        );
+        void writeAuditLog({
+          accion: 'editar',
+          entidad: 'incident',
+          entidadId: existingIncident.id,
+          resumen: auditResumen,
+          severidad: 'sensible',
+        });
+        setFocusTarget({ lat: payload.lat, lng: payload.lng, zoom: 14, seq: Date.now() });
+        showNotice(`Novedad "${payload.titulo}" modificada y actualizada correctamente.`);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `incidents/${existingIncident.id}`);
+      }
+      return;
+    }
+
+    if (!canOperateField) return;
     const id = makeSafeId('inc');
     try {
       await setDoc(doc(db, 'incidents', id), {
@@ -2665,32 +2800,6 @@ export default function App() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      const isHighImpact =
-        payload.severidad === 'critica' ||
-        isViolentIncidentType(payload.tipo) ||
-        isPublicOrderIncidentType(payload.tipo) ||
-        (payload.fallecidos ?? 0) > 0;
-      const extraMeta = [
-        payload.cuadrantePaz ? `Cuadrante ${payload.cuadrantePaz}` : '',
-        payload.viaAfectada ? `Vía: ${payload.viaAfectada}` : '',
-        payload.pasoHabilitado ? ROAD_ACCESS_STATUS_LABELS[payload.pasoHabilitado] : '',
-        payload.servicioPublico ? `Servicio: ${payload.servicioPublico}` : '',
-        (payload.personasConcentradas ?? 0) > 0 ? `~${payload.personasConcentradas} pers.` : '',
-        (payload.fallecidos ?? 0) > 0 ? `Fallecidos: ${payload.fallecidos}` : '',
-        (payload.lesionados ?? 0) > 0 ? `Lesionados: ${payload.lesionados}` : '',
-        payload.drogaTipo
-          ? `Droga: ${payload.drogaTipo}${payload.drogaPeso ? ` (${payload.drogaPeso}${payload.drogaUnidad || 'g'})` : ''}`
-          : '',
-        payload.armaMarca || payload.armaCalibre
-          ? `Arma: ${[payload.armaTipo, payload.armaMarca, payload.armaCalibre].filter(Boolean).join(' ')}${payload.armaConMunicion ? ` · ${payload.armaCantidadMunicion ?? 0} cart.` : ' · Sin munición'}`
-          : '',
-        payload.solicitadoTribunal
-          ? `Solicitado: ${payload.solicitadoCedula || payload.solicitadoNombre || ''} (${payload.solicitadoTribunal})`
-          : '',
-        (payload.detenidosCount ?? 0) > 0 ? `Aprehendidos: ${payload.detenidosCount}` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ');
       const auditResumen = `Registró novedad "${payload.titulo}" (${INCIDENT_TYPE_LABELS[payload.tipo]}) en ${payload.municipio} · ${payload.sector}${extraMeta ? ` (${extraMeta})` : ''}.`.slice(
         0,
         300
@@ -2717,6 +2826,99 @@ export default function App() {
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `incidents/${id}`);
+    }
+  };
+
+  const handleStartEditIncident = useCallback(
+    (inc: Incident) => {
+      const latest = incidents.find((item) => item.id === inc.id) ?? inc;
+      if (!canModifyIncident(latest)) {
+        showNotice(
+          latest.estado === 'cerrada'
+            ? 'Esta novedad ya está cerrada; solo el Administrador puede modificarla.'
+            : 'Solo el creador de la novedad o un Supervisor/Administrador puede modificarla.'
+        );
+        return;
+      }
+      setIncidentModal({
+        open: true,
+        coords: { lat: latest.lat, lng: latest.lng },
+        commissionId: latest.commissionId,
+        editing: latest,
+      });
+    },
+    [incidents, canModifyIncident, showNotice]
+  );
+
+  const handleStartRelocateIncident = useCallback(
+    (inc: Incident) => {
+      const latest = incidents.find((item) => item.id === inc.id) ?? inc;
+      if (!canModifyIncident(latest)) {
+        showNotice(
+          latest.estado === 'cerrada'
+            ? 'Esta novedad ya está cerrada; solo el Administrador puede reubicarla.'
+            : 'Solo el creador de la novedad o un Supervisor/Administrador puede reubicarla.'
+        );
+        return;
+      }
+      setLayers((prev) => ({ ...prev, incidents: true }));
+      setRelocatingUnit(null);
+      setRelocatingIncident(latest);
+      setActiveTab('mapa');
+      setMobileMapPane('mapa');
+      setMapMode('relocate_incident');
+      setFocusTarget({ lat: latest.lat, lng: latest.lng, zoom: 14, seq: Date.now() });
+      showNotice(
+        `Toca en el mapa el punto exacto para reubicar la novedad "${latest.titulo}".`
+      );
+    },
+    [incidents, canModifyIncident, showNotice]
+  );
+
+  const handleRelocateIncidentCoords = async (coords: { lat: number; lng: number }) => {
+    if (!user || !relocatingIncident) return;
+    const target =
+      incidents.find((item) => item.id === relocatingIncident.id) ?? relocatingIncident;
+    if (!canModifyIncident(target)) {
+      setRelocatingIncident(null);
+      setMapMode('inspect');
+      return;
+    }
+
+    const detectedMun = findTrujilloMunicipalityAtCoords(coords.lat, coords.lng);
+    const nearestQ = findNearestCuadrante(coords.lat, coords.lng);
+    const nextCuadrante =
+      nearestQ?.cuadrante && nearestQ.distanceKm <= 30
+        ? nearestQ.cuadrante.codigo
+        : target.cuadrantePaz;
+    const nextMunicipio = detectedMun?.nombre ?? target.municipio;
+
+    try {
+      await updateDoc(doc(db, 'incidents', target.id), {
+        lat: coords.lat,
+        lng: coords.lng,
+        municipio: nextMunicipio,
+        ...(nextCuadrante ? { cuadrantePaz: nextCuadrante } : {}),
+        updatedAt: serverTimestamp(),
+      });
+      void writeAuditLog({
+        accion: 'editar',
+        entidad: 'incident',
+        entidadId: target.id,
+        resumen: `Reubicó en mapa novedad "${target.titulo}" de (${formatCoords(target.lat, target.lng)}) a (${formatCoords(coords.lat, coords.lng)}) · ${nextMunicipio}${nextCuadrante ? ` (${nextCuadrante})` : ''}.`.slice(
+          0,
+          300
+        ),
+        severidad: 'sensible',
+      });
+      setRelocatingIncident(null);
+      setMapMode('inspect');
+      setFocusTarget({ lat: coords.lat, lng: coords.lng, zoom: 14, seq: Date.now() });
+      showNotice(
+        `Novedad "${target.titulo}" reubicada en ${nextMunicipio}${nextCuadrante ? ` (${nextCuadrante})` : ''} · ${formatCoords(coords.lat, coords.lng)}.`
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `incidents/${target.id}`);
     }
   };
 
@@ -2786,6 +2988,10 @@ export default function App() {
     if (!canDeleteRecords) return;
     try {
       await deleteDoc(doc(db, 'incidents', inc.id));
+      if (relocatingIncident?.id === inc.id) {
+        setRelocatingIncident(null);
+        setMapMode('inspect');
+      }
       void writeAuditLog({
         accion: 'eliminar',
         entidad: 'incident',
@@ -4152,7 +4358,9 @@ export default function App() {
       <PublicOrderAlertBanner
         activeAlerts={activePublicOrderIncidents}
         canOperate={canOperateField}
+        canEditIncident={canModifyIncident}
         onLocate={(inc) => focusOnCoords(inc.lat, inc.lng, 14)}
+        onEditIncident={canOperateField ? handleStartEditIncident : undefined}
         onMarkRoadCleared={handleMarkPublicOrderCleared}
         onOpenTelegramReport={(inc) =>
           setPublicOrderReportModal({
@@ -4741,6 +4949,9 @@ export default function App() {
                   if (nextMode !== 'relocate_unit') {
                     setRelocatingUnit(null);
                   }
+                  if (nextMode !== 'relocate_incident') {
+                    setRelocatingIncident(null);
+                  }
                   setMapMode(nextMode);
                 }}
                 onToggleMyLiveGps={() => void handleToggleMyLiveGps()}
@@ -4750,6 +4961,7 @@ export default function App() {
                     open: true,
                     coords,
                     commissionId: selectedCommissionId ?? '',
+                    editing: null,
                     defaultTipo,
                     defaultCuadrantePaz: cuadrante?.codigo,
                     defaultMunicipio: cuadrante?.municipio,
@@ -4778,6 +4990,10 @@ export default function App() {
                 relocatingUnit={relocatingUnit}
                 onMapClickForRelocateUnit={(coords) =>
                   void handleRelocateZoneUnitCoords(coords)
+                }
+                relocatingIncident={relocatingIncident}
+                onMapClickForRelocateIncident={(coords) =>
+                  void handleRelocateIncidentCoords(coords)
                 }
                 onMapClickForCreateUnit={(coords) => {
                   if (!canOperateField) return;
@@ -4820,6 +5036,13 @@ export default function App() {
                 onDeployCommissionAtUnit={
                   canOperateField ? handleDeployCommissionFromUnit : undefined
                 }
+                onEditIncident={
+                  canOperateField ? handleStartEditIncident : undefined
+                }
+                onStartRelocateIncident={
+                  canOperateField ? handleStartRelocateIncident : undefined
+                }
+                isCommandAdmin={isCommandAdmin}
                 showLeftPanel={showLeftPanel}
                 showRightPanel={showRightPanel}
                 onToggleLeftPanel={() => setShowLeftPanel((v) => !v)}
@@ -5034,6 +5257,8 @@ export default function App() {
                 liveLocations={liveLocations}
                 currentUserUid={user.uid}
                 canOperate={canOperateField}
+                canEditAll={canEditCatalogs}
+                isCommandAdmin={isCommandAdmin}
                 canDelete={canDeleteRecords}
                 onOpenHeatmapInMainMap={(timeRange) => {
                   setMainHeatmapRange(timeRange);
@@ -5064,6 +5289,7 @@ export default function App() {
                     open: true,
                     coords: baseCoords,
                     commissionId: selectedCommissionId ?? '',
+                    editing: null,
                     defaultTipo,
                     defaultCuadrantePaz: cuadrante?.codigo,
                     defaultMunicipio: cuadrante?.municipio,
@@ -5087,6 +5313,8 @@ export default function App() {
                   focusOnCoords(cuadrante.lat, cuadrante.lng, 13);
                 }}
                 onLocateIncident={(inc) => focusOnCoords(inc.lat, inc.lng, 14)}
+                onEditIncident={canOperateField ? handleStartEditIncident : undefined}
+                onRelocateIncident={canOperateField ? handleStartRelocateIncident : undefined}
                 onLocatePatrolPoint={(pt) => focusOnCoords(pt.lat, pt.lng, 15)}
                 onOpenPublicOrderReport={(inc) =>
                   setPublicOrderReportModal({
@@ -5310,13 +5538,16 @@ export default function App() {
 
       {canOperateField && incidentModal?.open && (
         <IncidentFormModal
+          key={incidentModal.editing?.id ?? 'new-incident'}
           initialCoords={incidentModal.coords}
           commissions={commissions}
+          existingIncident={incidentModal.editing ?? null}
           defaultCommissionId={incidentModal.commissionId}
           defaultTipo={incidentModal.defaultTipo}
           defaultCuadrantePaz={incidentModal.defaultCuadrantePaz}
           defaultMunicipio={incidentModal.defaultMunicipio}
           defaultSector={incidentModal.defaultSector}
+          onStartRelocateOnMap={handleStartRelocateIncident}
           onClose={() => setIncidentModal(null)}
           onSave={handleSaveIncident}
         />

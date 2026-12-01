@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   Car,
   Crosshair,
+  Edit3,
   FileSearch,
   Leaf,
+  MapPin,
   Megaphone,
   Pill,
   Shield,
@@ -20,6 +22,7 @@ import {
   FIREARM_CALIBER_PRESETS,
   FIREARM_TYPE_PRESETS,
   INCIDENT_SEVERITY_LABELS,
+  INCIDENT_STATUS_LABELS,
   INCIDENT_TYPE_LABELS,
   PUBLIC_ORDER_CAUSE_PRESETS,
   PUBLIC_ORDER_INCIDENT_TYPES,
@@ -45,6 +48,7 @@ import {
   type Incident,
   type IncidentCategoryGroup,
   type IncidentSeverity,
+  type IncidentStatus,
   type IncidentType,
   type OperationMode,
   type RoadAccessStatus,
@@ -66,13 +70,15 @@ export type IncidentFormPayload = Omit<
 interface IncidentFormModalProps {
   initialCoords: { lat: number; lng: number };
   commissions: Commission[];
+  existingIncident?: Incident | null;
   defaultCommissionId?: string;
   defaultTipo?: IncidentType;
   defaultCuadrantePaz?: string;
   defaultMunicipio?: string;
   defaultSector?: string;
+  onStartRelocateOnMap?: (incident: Incident) => void;
   onClose: () => void;
-  onSave: (payload: IncidentFormPayload) => Promise<void>;
+  onSave: (payload: IncidentFormPayload, existingIncident?: Incident | null) => Promise<void>;
 }
 
 const DEFAULT_TYPE_BY_CATEGORY: Record<IncidentCategoryGroup, IncidentType> = {
@@ -191,105 +197,173 @@ function getTitlePlaceholder(tipo: IncidentType): string {
 export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
   initialCoords,
   commissions,
+  existingIncident = null,
   defaultCommissionId = '',
   defaultTipo,
   defaultCuadrantePaz,
   defaultMunicipio,
   defaultSector,
+  onStartRelocateOnMap,
   onClose,
   onSave,
 }) => {
+  const isEditing = Boolean(existingIncident);
+  const effectiveInitialCoords = existingIncident
+    ? { lat: existingIncident.lat, lng: existingIncident.lng }
+    : initialCoords;
+
   const nearest = useMemo(
-    () => findNearestCuadrante(initialCoords.lat, initialCoords.lng),
-    [initialCoords.lat, initialCoords.lng]
+    () => findNearestCuadrante(effectiveInitialCoords.lat, effectiveInitialCoords.lng),
+    [effectiveInitialCoords.lat, effectiveInitialCoords.lng]
   );
   const initialCuadrante =
-    getCuadranteByCode(defaultCuadrantePaz) ?? nearest.cuadrante;
-  const inferredMode = inferOperationModeFromCoords(initialCoords.lat, initialCoords.lng);
+    getCuadranteByCode(existingIncident?.cuadrantePaz ?? defaultCuadrantePaz) ?? nearest.cuadrante;
+  const inferredMode = inferOperationModeFromCoords(
+    effectiveInitialCoords.lat,
+    effectiveInitialCoords.lng
+  );
 
-  const [titulo, setTitulo] = useState('');
+  const [titulo, setTitulo] = useState(existingIncident?.titulo ?? '');
   const [tipo, setTipo] = useState<IncidentType>(
-    defaultTipo ?? (inferredMode === 'lacustre' ? 'pirateria_lacustre' : 'robo')
+    existingIncident?.tipo ??
+      defaultTipo ??
+      (inferredMode === 'lacustre' ? 'pirateria_lacustre' : 'robo')
   );
   const [severidad, setSeveridad] = useState<IncidentSeverity>(
-    defaultTipo &&
+    existingIncident?.severidad ??
+      (defaultTipo &&
       (isViolentIncidentType(defaultTipo) || defaultTipo === 'manifestacion_violenta')
-      ? 'critica'
-      : 'alta'
+        ? 'critica'
+        : 'alta')
   );
   const [modalidad, setModalidad] = useState<OperationMode>(
-    defaultTipo && (isTrafficIncidentType(defaultTipo) || isPublicOrderIncidentType(defaultTipo))
-      ? 'terrestre'
-      : inferredMode
+    existingIncident?.modalidad ??
+      (defaultTipo && (isTrafficIncidentType(defaultTipo) || isPublicOrderIncidentType(defaultTipo))
+        ? 'terrestre'
+        : inferredMode)
   );
+  const [estado, setEstado] = useState<IncidentStatus>(existingIncident?.estado ?? 'abierta');
   const [cuadrantePaz, setCuadrantePaz] = useState<string>(
-    defaultCuadrantePaz ?? initialCuadrante?.codigo ?? ''
+    existingIncident?.cuadrantePaz ?? defaultCuadrantePaz ?? initialCuadrante?.codigo ?? ''
   );
-  const [sector, setSector] = useState(defaultSector ?? '');
+  const [sector, setSector] = useState(existingIncident?.sector ?? defaultSector ?? '');
   const [municipio, setMunicipio] = useState(
-    defaultMunicipio ?? initialCuadrante?.municipio ?? 'Valera'
+    existingIncident?.municipio ?? defaultMunicipio ?? initialCuadrante?.municipio ?? 'Valera'
   );
-  const [parroquia, setParroquia] = useState('');
-  const [commissionId, setCommissionId] = useState(defaultCommissionId);
+  const [parroquia, setParroquia] = useState(existingIncident?.parroquia ?? '');
+  const [commissionId, setCommissionId] = useState(
+    existingIncident?.commissionId ?? defaultCommissionId
+  );
   const [reportadoPor, setReportadoPor] = useState(
-    commissions.find((c) => c.id === defaultCommissionId)?.jefeNombre ||
-      'Sala Situacional CZGNB-23 Trujillo'
+    existingIncident?.reportadoPor ??
+      (commissions.find((c) => c.id === defaultCommissionId)?.jefeNombre ||
+        'Sala Situacional CZGNB-23 Trujillo')
   );
-  const [descripcion, setDescripcion] = useState('');
-  const [lat, setLat] = useState(initialCoords.lat.toFixed(6));
-  const [lng, setLng] = useState(initialCoords.lng.toFixed(6));
+  const [descripcion, setDescripcion] = useState(existingIncident?.descripcion ?? '');
+  const [lat, setLat] = useState(effectiveInitialCoords.lat.toFixed(6));
+  const [lng, setLng] = useState(effectiveInitialCoords.lng.toFixed(6));
 
   // Structured Road Safety / Homicide / Public Order Fields
   const [fallecidos, setFallecidos] = useState<string>(
-    defaultTipo === 'homicidio' || defaultTipo === 'femicidio' ? '1' : '0'
+    existingIncident
+      ? String(existingIncident.fallecidos ?? 0)
+      : defaultTipo === 'homicidio' || defaultTipo === 'femicidio'
+        ? '1'
+        : '0'
   );
-  const [lesionados, setLesionados] = useState<string>('0');
+  const [lesionados, setLesionados] = useState<string>(
+    existingIncident ? String(existingIncident.lesionados ?? 0) : '0'
+  );
   const [vehiculosInvolucrados, setVehiculosInvolucrados] = useState<string>(
-    defaultTipo && isTrafficIncidentType(defaultTipo) ? '2' : '0'
+    existingIncident
+      ? String(existingIncident.vehiculosInvolucrados ?? 0)
+      : defaultTipo && isTrafficIncidentType(defaultTipo)
+        ? '2'
+        : '0'
   );
-  const [causaProbable, setCausaProbable] = useState('');
-  const [viaAfectada, setViaAfectada] = useState('');
-  const [placasInvolucradas, setPlacasInvolucradas] = useState('');
+  const [causaProbable, setCausaProbable] = useState(existingIncident?.causaProbable ?? '');
+  const [viaAfectada, setViaAfectada] = useState(existingIncident?.viaAfectada ?? '');
+  const [placasInvolucradas, setPlacasInvolucradas] = useState(
+    existingIncident?.placasInvolucradas ?? ''
+  );
   const [servicioPublico, setServicioPublico] = useState<string>(
-    defaultTipo === 'cierre_via_servicios' || defaultTipo === 'falla_servicio_critico'
-      ? 'Agua Potable / Acueducto'
-      : ''
+    existingIncident?.servicioPublico ??
+      (defaultTipo === 'cierre_via_servicios' || defaultTipo === 'falla_servicio_critico'
+        ? 'Agua Potable / Acueducto'
+        : '')
   );
   const [personasConcentradas, setPersonasConcentradas] = useState<string>(
-    defaultTipo && isPublicOrderIncidentType(defaultTipo) ? '40' : '0'
+    existingIncident
+      ? String(existingIncident.personasConcentradas ?? 0)
+      : defaultTipo && isPublicOrderIncidentType(defaultTipo)
+        ? '40'
+        : '0'
   );
   const [pasoHabilitado, setPasoHabilitado] = useState<RoadAccessStatus>(
-    defaultTipo === 'cierre_via_servicios' || defaultTipo === 'cierre_via_gremial'
-      ? 'cerrado_total'
-      : 'paso_parcial'
+    existingIncident?.pasoHabilitado ??
+      (defaultTipo === 'cierre_via_servicios' || defaultTipo === 'cierre_via_gremial'
+        ? 'cerrado_total'
+        : 'paso_parcial')
   );
 
   // Adaptive Citizen Security Fields (Drugs, Firearms, Wanted Person, Vehicles, Goods)
-  const [detenidosCount, setDetenidosCount] = useState<string>('0');
-  const [drogaTipo, setDrogaTipo] = useState<string>('Marihuana (Cannabis)');
-  const [drogaPresentacion, setDrogaPresentacion] = useState<string>('Envoltorios tipo cebollita');
-  const [drogaPeso, setDrogaPeso] = useState<string>('');
-  const [drogaUnidad, setDrogaUnidad] = useState<DrugWeightUnit>('g');
-  const [drogaCantidad, setDrogaCantidad] = useState<string>('1');
+  const [detenidosCount, setDetenidosCount] = useState<string>(
+    existingIncident ? String(existingIncident.detenidosCount ?? 0) : '0'
+  );
+  const [drogaTipo, setDrogaTipo] = useState<string>(
+    existingIncident?.drogaTipo ?? 'Marihuana (Cannabis)'
+  );
+  const [drogaPresentacion, setDrogaPresentacion] = useState<string>(
+    existingIncident?.drogaPresentacion ?? 'Envoltorios tipo cebollita'
+  );
+  const [drogaPeso, setDrogaPeso] = useState<string>(
+    existingIncident?.drogaPeso !== undefined ? String(existingIncident.drogaPeso) : ''
+  );
+  const [drogaUnidad, setDrogaUnidad] = useState<DrugWeightUnit>(
+    existingIncident?.drogaUnidad ?? 'g'
+  );
+  const [drogaCantidad, setDrogaCantidad] = useState<string>(
+    existingIncident?.drogaCantidad !== undefined ? String(existingIncident.drogaCantidad) : '1'
+  );
 
-  const [armaTipo, setArmaTipo] = useState<string>('Pistola');
-  const [armaMarca, setArmaMarca] = useState<string>('');
-  const [armaCalibre, setArmaCalibre] = useState<string>('9mm');
-  const [armaSerial, setArmaSerial] = useState<string>('');
-  const [armaConMunicion, setArmaConMunicion] = useState<boolean>(true);
-  const [armaCantidadMunicion, setArmaCantidadMunicion] = useState<string>('');
+  const [armaTipo, setArmaTipo] = useState<string>(existingIncident?.armaTipo ?? 'Pistola');
+  const [armaMarca, setArmaMarca] = useState<string>(existingIncident?.armaMarca ?? '');
+  const [armaCalibre, setArmaCalibre] = useState<string>(existingIncident?.armaCalibre ?? '9mm');
+  const [armaSerial, setArmaSerial] = useState<string>(existingIncident?.armaSerial ?? '');
+  const [armaConMunicion, setArmaConMunicion] = useState<boolean>(
+    existingIncident?.armaConMunicion ?? true
+  );
+  const [armaCantidadMunicion, setArmaCantidadMunicion] = useState<string>(
+    existingIncident?.armaCantidadMunicion !== undefined
+      ? String(existingIncident.armaCantidadMunicion)
+      : ''
+  );
 
-  const [solicitadoNombre, setSolicitadoNombre] = useState<string>('');
-  const [solicitadoCedula, setSolicitadoCedula] = useState<string>('');
-  const [solicitadoTribunal, setSolicitadoTribunal] = useState<string>('');
-  const [solicitadoCausa, setSolicitadoCausa] = useState<string>('');
-  const [solicitadoFechaOrden, setSolicitadoFechaOrden] = useState<string>('');
+  const [solicitadoNombre, setSolicitadoNombre] = useState<string>(
+    existingIncident?.solicitadoNombre ?? ''
+  );
+  const [solicitadoCedula, setSolicitadoCedula] = useState<string>(
+    existingIncident?.solicitadoCedula ?? ''
+  );
+  const [solicitadoTribunal, setSolicitadoTribunal] = useState<string>(
+    existingIncident?.solicitadoTribunal ?? ''
+  );
+  const [solicitadoCausa, setSolicitadoCausa] = useState<string>(
+    existingIncident?.solicitadoCausa ?? ''
+  );
+  const [solicitadoFechaOrden, setSolicitadoFechaOrden] = useState<string>(
+    existingIncident?.solicitadoFechaOrden ?? ''
+  );
 
-  const [vehiculoDetalle, setVehiculoDetalle] = useState<string>('');
-  const [bienesAfectados, setBienesAfectados] = useState<string>('');
+  const [vehiculoDetalle, setVehiculoDetalle] = useState<string>(
+    existingIncident?.vehiculoDetalle ?? ''
+  );
+  const [bienesAfectados, setBienesAfectados] = useState<string>(
+    existingIncident?.bienesAfectados ?? ''
+  );
 
-  const [fotoDataUrl, setFotoDataUrl] = useState('');
-  const [fotoCoordenadas, setFotoCoordenadas] = useState('');
+  const [fotoDataUrl, setFotoDataUrl] = useState(existingIncident?.fotoDataUrl ?? '');
+  const [fotoCoordenadas, setFotoCoordenadas] = useState(existingIncident?.fotoCoordenadas ?? '');
   const [locatingGps, setLocatingGps] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -405,7 +479,7 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
       reportadoPor: reportadoPor.trim().slice(0, 100),
       lat: Number(parsedLat.toFixed(6)),
       lng: Number(parsedLng.toFixed(6)),
-      estado: 'abierta',
+      estado: isEditing ? estado : 'abierta',
       fotoDataUrl,
       fotoCoordenadas: fotoCoordenadas.slice(0, 140),
     };
@@ -514,10 +588,16 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
 
     setSaving(true);
     try {
-      await onSave(payload);
+      await onSave(payload, existingIncident);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo registrar la novedad.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isEditing
+            ? 'No se pudo actualizar la novedad.'
+            : 'No se pudo registrar la novedad.'
+      );
     } finally {
       setSaving(false);
     }
@@ -531,8 +611,10 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
       <div className="bg-[#111822] border border-slate-700 rounded-lg max-w-2xl w-full shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
         <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            {isPublicOrder ? (
-              <Megaphone className="w-5 h-5 text-fuchsia-400" />
+            {isEditing ? (
+              <Edit3 className="w-5 h-5 text-amber-400" />
+            ) : isPublicOrder ? (
+              <Megaphone className="w-5 h-5 text-red-400" />
             ) : isTraffic ? (
               <Car className="w-5 h-5 text-sky-400" />
             ) : isViolent ? (
@@ -543,17 +625,26 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
               <ShieldAlert className="w-5 h-5 text-amber-400" />
             )}
             <div>
-              <h2 className="font-display text-xl font-bold text-white">
-                {isPublicOrder
-                  ? 'Registrar Alerta de Manifestación / Cierre de Vía'
-                  : isTraffic
-                    ? 'Registrar Accidente de Tránsito / Seguridad Vial'
-                    : isViolent
-                      ? 'Registrar Homicidio / Delito Grave contra las Personas'
-                      : isEnvironmental
-                        ? 'Registrar Delito Ambiental (Guardería Ambiental)'
-                        : 'Registrar Novedad de Seguridad Ciudadana'}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+                  {isEditing
+                    ? 'Modificar / Corregir Novedad Reportada'
+                    : isPublicOrder
+                      ? 'Registrar Alerta de Manifestación / Cierre de Vía'
+                      : isTraffic
+                        ? 'Registrar Accidente de Tránsito / Seguridad Vial'
+                        : isViolent
+                          ? 'Registrar Homicidio / Delito Grave contra las Personas'
+                          : isEnvironmental
+                            ? 'Registrar Delito Ambiental (Guardería Ambiental)'
+                            : 'Registrar Novedad de Seguridad Ciudadana'}
+                </h2>
+                {isEditing && (
+                  <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/50 text-amber-200">
+                    Corrección
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-slate-400 font-mono-tabular">
                 Coordenadas: {Number.isFinite(numericLat) ? numericLat.toFixed(5) : '0'},{' '}
                 {Number.isFinite(numericLng) ? numericLng.toFixed(5) : '0'}
@@ -644,8 +735,8 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
+          <div className={`grid grid-cols-1 ${isEditing ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
+            <div className={isEditing ? 'sm:col-span-2' : ''}>
               <label className="block text-xs text-slate-400 mb-1">Tipificación Específica</label>
               <select
                 value={tipo}
@@ -704,16 +795,53 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Vía</label>
-              <select
-                value={modalidad}
-                onChange={(e) => setModalidad(e.target.value as OperationMode)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-              >
-                <option value="terrestre">Terrestre</option>
-                <option value="lacustre">Lacustre (Lago)</option>
-              </select>
+              <label className="block text-xs text-slate-400 mb-1">
+                {isEditing ? 'Estado' : 'Vía'}
+              </label>
+              {isEditing ? (
+                <select
+                  value={estado}
+                  onChange={(e) => setEstado(e.target.value as IncidentStatus)}
+                  className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                >
+                  {(Object.keys(INCIDENT_STATUS_LABELS) as IncidentStatus[]).map((key) => (
+                    <option key={key} value={key}>
+                      {INCIDENT_STATUS_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={modalidad}
+                  onChange={(e) => setModalidad(e.target.value as OperationMode)}
+                  className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                >
+                  <option value="terrestre">Terrestre</option>
+                  <option value="lacustre">Lacustre (Lago)</option>
+                </select>
+              )}
             </div>
+            {isEditing && (
+              <div className="sm:col-span-4 flex items-center gap-3">
+                <label className="text-xs text-slate-400 shrink-0">Modalidad / Vía:</label>
+                <div className="inline-flex items-center gap-1.5">
+                  {(['terrestre', 'lacustre'] as OperationMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setModalidad(m)}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        modalidad === m
+                          ? 'bg-amber-900/60 border-amber-400 text-amber-100'
+                          : 'bg-[#0B1117] border-slate-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {m === 'terrestre' ? 'Terrestre' : 'Lacustre (Lago)'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Contextual Road Safety / Traffic Accident Panel */}
@@ -1004,9 +1132,11 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
                   </datalist>
                 </div>
               </div>
-              <p className="text-[11px] text-sky-200/90 bg-sky-950/40 border border-sky-500/30 rounded px-2.5 py-1.5">
-                Al guardar, se abrirá automáticamente el formato oficial <strong>*EN PROCESO*</strong> listo para enviar por Telegram en 1 toque.
-              </p>
+              {!isEditing && (
+                <p className="text-[11px] text-sky-200/90 bg-sky-950/40 border border-sky-500/30 rounded px-2.5 py-1.5">
+                  Al guardar, se abrirá automáticamente el formato oficial <strong>*EN PROCESO*</strong> listo para enviar por Telegram en 1 toque.
+                </p>
+              )}
             </div>
           )}
 
@@ -1618,17 +1748,32 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs text-slate-400">Coordenadas del Sitio</label>
-              <button
-                type="button"
-                disabled={locatingGps}
-                onClick={handleUseMyGps}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 hover:text-amber-200 cursor-pointer disabled:opacity-50"
-              >
-                <Crosshair className="w-3.5 h-3.5" />
-                {locatingGps ? 'Obteniendo GPS...' : 'Capturar mi GPS actual'}
-              </button>
+              <div className="flex items-center gap-3">
+                {existingIncident && onStartRelocateOnMap && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onStartRelocateOnMap(existingIncident);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-300 hover:text-indigo-200 cursor-pointer"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    Reubicar tocando el mapa
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={locatingGps}
+                  onClick={handleUseMyGps}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 hover:text-amber-200 cursor-pointer disabled:opacity-50"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  {locatingGps ? 'Obteniendo GPS...' : 'Capturar mi GPS actual'}
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <input
@@ -1696,39 +1841,62 @@ export const IncidentFormModal: React.FC<IncidentFormModalProps> = ({
             }}
           />
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-300 bg-[#192332] hover:bg-[#233145] rounded-md cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className={`min-h-[40px] px-5 py-2 text-xs font-semibold text-white disabled:opacity-50 rounded-md cursor-pointer ${
-                isPublicOrder
-                  ? 'bg-fuchsia-700 hover:bg-fuchsia-600'
-                  : isTraffic
-                    ? 'bg-sky-600 hover:bg-sky-500'
-                    : isViolent
-                      ? 'bg-red-600 hover:bg-red-500'
-                      : isEnvironmental
-                        ? 'bg-emerald-600 hover:bg-emerald-500'
-                        : 'bg-amber-600 hover:bg-amber-500'
-              }`}
-            >
-              {saving
-                ? 'Registrando...'
-                : isPublicOrder
-                  ? 'Guardar y Reportar por Telegram'
-                  : isTraffic
-                    ? 'Guardar Accidente / Seguridad Vial'
-                    : isViolent
-                      ? 'Guardar Hecho Grave / Homicidio'
-                      : 'Guardar en Mapa de Criminalidad'}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+            <div>
+              {existingIncident && onStartRelocateOnMap && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onStartRelocateOnMap(existingIncident);
+                  }}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-indigo-100 bg-indigo-900/70 hover:bg-indigo-800 border border-indigo-500/50 rounded-md cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  Reubicar en Mapa
+                </button>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-300 bg-[#192332] hover:bg-[#233145] rounded-md cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className={`min-h-[40px] px-5 py-2 text-xs font-semibold text-white disabled:opacity-50 rounded-md cursor-pointer ${
+                  isEditing
+                    ? 'bg-amber-600 hover:bg-amber-500'
+                    : isPublicOrder
+                      ? 'bg-red-700 hover:bg-red-600'
+                      : isTraffic
+                        ? 'bg-sky-600 hover:bg-sky-500'
+                        : isViolent
+                          ? 'bg-red-600 hover:bg-red-500'
+                          : isEnvironmental
+                            ? 'bg-emerald-600 hover:bg-emerald-500'
+                            : 'bg-amber-600 hover:bg-amber-500'
+                }`}
+              >
+                {saving
+                  ? isEditing
+                    ? 'Guardando cambios...'
+                    : 'Registrando...'
+                  : isEditing
+                    ? 'Guardar Cambios'
+                    : isPublicOrder
+                      ? 'Guardar y Reportar por Telegram'
+                      : isTraffic
+                        ? 'Guardar Accidente / Seguridad Vial'
+                        : isViolent
+                          ? 'Guardar Hecho Grave / Homicidio'
+                          : 'Guardar en Mapa de Criminalidad'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

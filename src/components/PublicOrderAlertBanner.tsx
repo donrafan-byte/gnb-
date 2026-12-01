@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Edit3,
   MapPin,
   Megaphone,
   Send,
@@ -18,7 +19,9 @@ import {
 interface PublicOrderAlertBannerProps {
   activeAlerts: Incident[];
   canOperate?: boolean;
+  canEditIncident?: (incident: Incident) => boolean;
   onLocate: (incident: Incident) => void;
+  onEditIncident?: (incident: Incident) => void;
   onMarkRoadCleared: (incident: Incident) => Promise<void>;
   onOpenTelegramReport?: (incident: Incident) => void;
 }
@@ -26,7 +29,9 @@ interface PublicOrderAlertBannerProps {
 export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
   activeAlerts,
   canOperate = true,
+  canEditIncident,
   onLocate,
+  onEditIncident,
   onMarkRoadCleared,
   onOpenTelegramReport,
 }) => {
@@ -143,6 +148,19 @@ export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
                     <MapPin className="w-3 h-3" />
                     Ubicar
                   </button>
+                  {onEditIncident && (!canEditIncident || canEditIncident(inc)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpanded(false);
+                        onEditIncident(inc);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold bg-amber-600 hover:bg-amber-500 text-white rounded cursor-pointer"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      Editar
+                    </button>
+                  )}
                   {onOpenTelegramReport && (
                     <button
                       type="button"
@@ -222,6 +240,17 @@ export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
               <MapPin className="w-3.5 h-3.5" />
               Ubicar
             </button>
+            {onEditIncident && (!canEditIncident || canEditIncident(primary)) && (
+              <button
+                type="button"
+                onClick={() => onEditIncident(primary)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-amber-600 hover:bg-amber-500 text-white rounded cursor-pointer"
+                title="Modificar o reubicar esta novedad"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Editar
+              </button>
+            )}
             {onOpenTelegramReport && (
               <button
                 type="button"
@@ -306,6 +335,16 @@ export const PublicOrderAlertBanner: React.FC<PublicOrderAlertBannerProps> = ({
                   >
                     Mapa
                   </button>
+                  {onEditIncident && (!canEditIncident || canEditIncident(inc)) && (
+                    <button
+                      type="button"
+                      onClick={() => onEditIncident(inc)}
+                      className="inline-flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-semibold bg-amber-600 hover:bg-amber-500 text-white rounded cursor-pointer"
+                    >
+                      <Edit3 className="w-2.5 h-2.5" />
+                      Editar
+                    </button>
+                  )}
                   {onOpenTelegramReport && (
                     <button
                       type="button"

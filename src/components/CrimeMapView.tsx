@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Clock,
   Crosshair,
+  Edit3,
   ExternalLink,
   Flame,
   Leaf,
@@ -84,6 +85,8 @@ interface CrimeMapViewProps {
   liveLocations?: LiveLocation[];
   currentUserUid?: string;
   canOperate?: boolean;
+  canEditAll?: boolean;
+  isCommandAdmin?: boolean;
   canDelete?: boolean;
   onStartMarkOnMap: () => void;
   onStartMarkPatrolOnMap: () => void;
@@ -91,6 +94,8 @@ interface CrimeMapViewProps {
   onQuickPatrolCuadrante: (cuadrante: CuadrantePaz) => void;
   onLocateCuadrante: (cuadrante: CuadrantePaz) => void;
   onLocateIncident: (incident: Incident) => void;
+  onEditIncident?: (incident: Incident) => void;
+  onRelocateIncident?: (incident: Incident) => void;
   onLocatePatrolPoint: (point: PatrolPoint) => void;
   onOpenHeatmapInMainMap?: (timeRange: HeatmapTimeRange) => void;
   onOpenPublicOrderReport?: (incident: Incident) => void;
@@ -120,6 +125,8 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   liveLocations = [],
   currentUserUid = '',
   canOperate = true,
+  canEditAll = false,
+  isCommandAdmin = false,
   canDelete = true,
   onStartMarkOnMap,
   onStartMarkPatrolOnMap,
@@ -127,6 +134,8 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   onQuickPatrolCuadrante,
   onLocateCuadrante,
   onLocateIncident,
+  onEditIncident,
+  onRelocateIncident,
   onLocatePatrolPoint,
   onOpenHeatmapInMainMap,
   onOpenPublicOrderReport,
@@ -1233,6 +1242,35 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                                 Telegram
                               </button>
                             )}
+                            {(isCommandAdmin ||
+                              (canOperate &&
+                                inc.estado !== 'cerrada' &&
+                                (canEditAll || inc.ownerId === currentUserUid))) && (
+                              <>
+                                {onEditIncident && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onEditIncident(inc)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-600/90 hover:bg-amber-500 text-white rounded cursor-pointer font-semibold"
+                                    title="Modificar / corregir datos de esta novedad"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    Editar
+                                  </button>
+                                )}
+                                {onRelocateIncident && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onRelocateIncident(inc)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-700/90 hover:bg-indigo-600 text-white rounded cursor-pointer font-semibold"
+                                    title="Reubicar esta novedad tocando su punto exacto en el mapa"
+                                  >
+                                    <Crosshair className="w-3.5 h-3.5" />
+                                    Reubicar
+                                  </button>
+                                )}
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => onLocateIncident(inc)}
@@ -1967,9 +2005,12 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
               onMapClickForPatrol={() => {}}
               onMapClickForRelocate={() => {}}
               onOpenPublicOrderReport={onOpenPublicOrderReport}
-              canOperate={false}
-              canModerateIntelligence={false}
+              onEditIncident={onEditIncident}
+              onStartRelocateIncident={onRelocateIncident}
+              canOperate={canOperate}
+              canModerateIntelligence={canEditAll}
               canConfigureStructure={false}
+              isCommandAdmin={isCommandAdmin}
               heatmapTimeRange={heatmapTimeRange}
               onChangeHeatmapTimeRange={(r) => {
                 setHeatmapTimeRange(r);

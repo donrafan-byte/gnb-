@@ -122,6 +122,7 @@ export type TacticalMapMode =
   | 'mark_patrol'
   | 'relocate_commission'
   | 'relocate_unit'
+  | 'relocate_incident'
   | 'create_unit';
 
 export interface MapLayerVisibility {
@@ -165,6 +166,8 @@ interface TacticalMapProps {
   onMapClickForRelocate: (coords: { lat: number; lng: number }) => void;
   relocatingUnit?: ZoneUnit | null;
   onMapClickForRelocateUnit?: (coords: { lat: number; lng: number }) => void;
+  relocatingIncident?: Incident | null;
+  onMapClickForRelocateIncident?: (coords: { lat: number; lng: number }) => void;
   onMapClickForCreateUnit?: (coords: { lat: number; lng: number }) => void;
   onEditGangZone?: (zone: GangZone) => void;
   onEditFriendlyForce?: (force: FriendlyForce) => void;
@@ -172,10 +175,13 @@ interface TacticalMapProps {
   onStartRelocateZoneUnit?: (unit: ZoneUnit) => void;
   onDeleteZoneUnit?: (unit: ZoneUnit) => void;
   onDeployCommissionAtUnit?: (unit: ZoneUnit) => void;
+  onEditIncident?: (incident: Incident) => void;
+  onStartRelocateIncident?: (incident: Incident) => void;
   onOpenPublicOrderReport?: (incident: Incident) => void;
   canOperate?: boolean;
   canModerateIntelligence?: boolean;
   canConfigureStructure?: boolean;
+  isCommandAdmin?: boolean;
   showLeftPanel?: boolean;
   showRightPanel?: boolean;
   onToggleLeftPanel?: () => void;
@@ -667,6 +673,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onMapClickForRelocate,
   relocatingUnit = null,
   onMapClickForRelocateUnit,
+  relocatingIncident = null,
+  onMapClickForRelocateIncident,
   onMapClickForCreateUnit,
   onEditGangZone,
   onEditFriendlyForce,
@@ -674,10 +682,13 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onStartRelocateZoneUnit,
   onDeleteZoneUnit,
   onDeployCommissionAtUnit,
+  onEditIncident,
+  onStartRelocateIncident,
   onOpenPublicOrderReport,
   canOperate = true,
   canModerateIntelligence = false,
   canConfigureStructure = true,
+  isCommandAdmin = false,
   showLeftPanel = true,
   showRightPanel = true,
   onToggleLeftPanel,
@@ -953,6 +964,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         return;
       }
 
+      if (mapMode === 'relocate_incident' && onMapClickForRelocateIncident) {
+        onMapClickForRelocateIncident({
+          lat: Number(latLng.lat.toFixed(6)),
+          lng: Number(latLng.lng.toFixed(6)),
+        });
+        return;
+      }
+
       if (mapMode === 'create_unit' && onMapClickForCreateUnit) {
         const clamped = clampTrujilloCoords(latLng.lat, latLng.lng);
         onMapClickForCreateUnit(clamped);
@@ -967,6 +986,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       onMapClickForPatrol,
       onMapClickForRelocate,
       onMapClickForRelocateUnit,
+      onMapClickForRelocateIncident,
       onMapClickForCreateUnit,
     ]
   );
@@ -1369,8 +1389,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       {/* Interactive Mode Guidance Banner */}
       {mapMode !== 'inspect' && (
         <div
-          className={`px-4 py-2 text-xs font-medium flex items-center justify-between gap-3 border-b ${
-            mapMode === 'mark_incident'
+          className={`px-4 py-2 text-xs font-medium flex items-center justify-between gap-3 border-b shrink-0 ${
+            mapMode === 'mark_incident' || mapMode === 'relocate_incident'
               ? 'bg-amber-950/90 border-amber-500/40 text-amber-100'
               : mapMode === 'mark_patrol'
                 ? 'bg-teal-950/90 border-teal-500/40 text-teal-100'
@@ -1389,13 +1409,15 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             )}
             {mapMode === 'mark_incident'
               ? 'Toca cualquier punto del mapa para georreferenciar una nueva novedad criminal y adjuntar foto con coordenadas.'
-              : mapMode === 'mark_patrol'
-                ? 'Toca cualquier punto del mapa para registrar un sector patrullado, lo observado y adjuntar foto del sitio.'
-                : mapMode === 'create_unit'
-                  ? 'Toca el punto exacto del mapa donde deseas crear la nueva Compañía o Puesto / PAC del CZGNB-23.'
-                  : mapMode === 'relocate_unit'
-                    ? `Reubicando ${relocatingUnit ? `${relocatingUnit.codigo} (${relocatingUnit.nombre})` : 'unidad seleccionada'}: toca la nueva posición exacta en el mapa.`
-                    : 'Toca la nueva posición sobre el mapa para actualizar en tiempo real las coordenadas de la comisión seleccionada.'}
+              : mapMode === 'relocate_incident'
+                ? `Reubicando novedad "${relocatingIncident?.titulo ?? 'seleccionada'}": toca en el mapa el punto exacto donde ocurrió el hecho.`
+                : mapMode === 'mark_patrol'
+                  ? 'Toca cualquier punto del mapa para registrar un sector patrullado, lo observado y adjuntar foto del sitio.'
+                  : mapMode === 'create_unit'
+                    ? 'Toca el punto exacto del mapa donde deseas crear la nueva Compañía o Puesto / PAC del CZGNB-23.'
+                    : mapMode === 'relocate_unit'
+                      ? `Reubicando ${relocatingUnit ? `${relocatingUnit.codigo} (${relocatingUnit.nombre})` : 'unidad seleccionada'}: toca la nueva posición exacta en el mapa.`
+                      : 'Toca la nueva posición sobre el mapa para actualizar en tiempo real las coordenadas de la comisión seleccionada.'}
           </span>
           <button
             type="button"
@@ -1744,16 +1766,20 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 const shortLabel = INCIDENT_TYPE_LABELS[inc.tipo]
                   .replace(/^(Ambiental|Tránsito|Seguridad Vial|Orden Público|Servicios Públicos):\s*/i, '')
                   .split(' / ')[0];
+                const isRelocatingThis =
+                  mapMode === 'relocate_incident' && relocatingIncident?.id === inc.id;
                 return (
                   <LeafletMarker
                     key={inc.id}
                     position={{ lat: inc.lat, lng: inc.lng }}
-                    zIndex={isViolent || isPublicOrder ? 40 : isCrit ? 35 : 25}
+                    zIndex={isRelocatingThis ? 90 : isViolent || isPublicOrder ? 40 : isCrit ? 35 : 25}
                     onClick={() => setActivePopup({ kind: 'incident', item: inc })}
                     title={`Novedad: ${inc.titulo}`}
                   >
                     <div
                       className={`flex items-center gap-1 px-1.5 py-1 rounded-md border shadow-lg hover:scale-105 transition-transform ${
+                        isRelocatingThis ? 'ring-2 ring-amber-300 animate-pulse' : ''
+                      } ${
                         isPublicOrder
                           ? 'bg-red-900/95 border-red-300 text-white'
                           : isTraffic
@@ -2378,12 +2404,18 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   )}
 
                   {activePopup.kind === 'incident' && (() => {
-                    const inc = activePopup.item;
+                    const inc =
+                      incidents.find((item) => item.id === activePopup.item.id) ?? activePopup.item;
                     const isTraffic = isTrafficIncidentType(inc.tipo);
                     const isViolent = isViolentIncidentType(inc.tipo);
                     const isEnv = isEnvironmentalIncidentType(inc.tipo);
                     const isPublicOrder = isPublicOrderIncidentType(inc.tipo);
                     const qObj = getCuadranteByCode(inc.cuadrantePaz);
+                    const canEditThisIncident =
+                      isCommandAdmin ||
+                      (canOperate &&
+                        inc.estado !== 'cerrada' &&
+                        (canModerateIntelligence || inc.ownerId === currentUserUid));
                     return (
                       <>
                         <div className="font-bold text-sm text-slate-950">{inc.titulo}</div>
@@ -2542,6 +2574,36 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                         <div className="font-mono text-[10px] text-slate-600">
                           {formatCoords(inc.lat, inc.lng)}
                         </div>
+                        {canEditThisIncident && (onEditIncident || onStartRelocateIncident) && (
+                          <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                            {onEditIncident && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActivePopup(null);
+                                  onEditIncident(inc);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-amber-600 text-white font-semibold rounded hover:bg-amber-700 cursor-pointer"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                Editar
+                              </button>
+                            )}
+                            {onStartRelocateIncident && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActivePopup(null);
+                                  onStartRelocateIncident(inc);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-indigo-700 text-white font-semibold rounded hover:bg-indigo-800 cursor-pointer"
+                              >
+                                <Crosshair className="w-3 h-3" />
+                                Reubicar
+                              </button>
+                            )}
+                          </div>
+                        )}
                         {isPublicOrder && onOpenPublicOrderReport && (
                           <button
                             type="button"

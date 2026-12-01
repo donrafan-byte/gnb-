@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ClipboardCheck, Crosshair, Shield, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  Crosshair,
+  Shield,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   LIGHTING_CONDITION_LABELS,
   PATROL_CONDITION_LABELS,
@@ -18,7 +26,10 @@ import {
   findNearestCuadrante,
   getCuadranteByCode,
 } from '../data/trujilloCuadrantes';
-import { inferOperationModeFromCoords } from '../lib/geo';
+import {
+  findTrujilloMunicipalityAtCoords,
+  inferOperationModeFromCoords,
+} from '../lib/geo';
 import { GeoPhotoPicker } from './GeoPhotoPicker';
 
 export type PatrolPointFormPayload = Omit<
@@ -43,7 +54,7 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
   initialCoords,
   commissions,
   defaultCommissionId = '',
-  defaultOfficerName = 'Oficial de Guardia DCR 23-1',
+  defaultOfficerName = 'Oficial de Guardia CZGNB-23',
   defaultCuadrantePaz,
   defaultMunicipio,
   defaultSector,
@@ -51,6 +62,10 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const detectedMun = useMemo(
+    () => findTrujilloMunicipalityAtCoords(initialCoords.lat, initialCoords.lng),
+    [initialCoords.lat, initialCoords.lng]
+  );
   const nearest = useMemo(
     () => findNearestCuadrante(initialCoords.lat, initialCoords.lng),
     [initialCoords.lat, initialCoords.lng]
@@ -62,17 +77,12 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
     getCuadranteByCode(initialComm?.cuadrantePaz) ??
     nearest.cuadrante;
 
-  const [titulo, setTitulo] = useState(
-    defaultCuadrantePaz && initialCuadrante
-      ? `Patrullaje Preventivo ${initialCuadrante.codigo}`
-      : ''
-  );
   const [cuadrantePaz, setCuadrantePaz] = useState(initialCuadrante?.codigo ?? '');
   const [sector, setSector] = useState(
-    defaultSector ?? initialComm?.sector ?? initialCuadrante?.sectores.split(',')[0] ?? ''
+    defaultSector ?? initialComm?.sector ?? initialCuadrante?.sectores.split(',')[0]?.trim() ?? ''
   );
   const [municipio, setMunicipio] = useState(
-    defaultMunicipio ?? initialCuadrante?.municipio ?? 'La Ceiba'
+    defaultMunicipio ?? detectedMun?.nombre ?? initialCuadrante?.municipio ?? 'Valera'
   );
   const [modalidad, setModalidad] = useState<OperationMode>(
     defaultModalidad ?? initialComm?.modalidad ?? initialCuadrante?.modalidad ?? inferredMode
@@ -91,6 +101,7 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
   const [lng, setLng] = useState(initialCoords.lng.toFixed(6));
   const [fotoDataUrl, setFotoDataUrl] = useState('');
   const [fotoCoordenadas, setFotoCoordenadas] = useState('');
+  const [showAdvancedMeta, setShowAdvancedMeta] = useState(false);
   const [locatingGps, setLocatingGps] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,10 +136,15 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
         const nextLng = pos.coords.longitude;
         setLat(nextLat.toFixed(6));
         setLng(nextLng.toFixed(6));
+        const munObj = findTrujilloMunicipalityAtCoords(nextLat, nextLng);
         const closest = findNearestCuadrante(nextLat, nextLng);
+        if (munObj) {
+          setMunicipio(munObj.nombre);
+        } else if (closest?.cuadrante) {
+          setMunicipio(closest.cuadrante.municipio);
+        }
         if (closest?.cuadrante) {
           setCuadrantePaz(closest.cuadrante.codigo);
-          setMunicipio(closest.cuadrante.municipio);
         }
         setLocatingGps(false);
       },
@@ -158,16 +174,23 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
       return;
     }
 
+    const cleanSector = sector.trim().slice(0, 100);
+    const autoTitulo = (
+      cuadrantePaz
+        ? `Patrullaje ${cuadrantePaz} — ${cleanSector}`
+        : `Patrullaje ${cleanSector} (${municipio})`
+    ).slice(0, 120);
+
     setSaving(true);
     try {
       await onSave({
-        titulo: titulo.trim().slice(0, 120),
-        sector: sector.trim().slice(0, 100),
+        titulo: autoTitulo,
+        sector: cleanSector,
         municipio: municipio.trim().slice(0, 80),
         cuadrantePaz: cuadrantePaz.trim().slice(0, 40),
         modalidad,
         commissionId: commissionId.trim().slice(0, 128),
-        patrulladoPor: patrulladoPor.trim().slice(0, 100),
+        patrulladoPor: (patrulladoPor.trim() || defaultOfficerName).slice(0, 100),
         condicionSector,
         flujoVehicular,
         iluminacion,
@@ -189,129 +212,61 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
   const numericLng = Number(lng);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-[#111822] border border-slate-700 rounded-lg max-w-xl w-full shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <ClipboardCheck className="w-5 h-5 text-teal-400 shrink-0" />
-            <div>
-              <h2 className="font-display text-xl font-bold text-white">
-                Registrar Patrullaje / Cuadrante de Paz
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-bold text-white truncate">
+                Registrar Punto Patrullado
               </h2>
-              <p className="text-[11px] text-slate-400 font-mono-tabular">
-                Coordenadas: {Number.isFinite(numericLat) ? numericLat.toFixed(5) : '0'},{' '}
-                {Number.isFinite(numericLng) ? numericLng.toFixed(5) : '0'}
+              <p className="text-[11px] text-slate-400 truncate">
+                {municipio}
                 {cuadrantePaz ? ` · ${cuadrantePaz}` : ''}
+                {` · ${modalidad === 'lacustre' ? 'Lacustre' : 'Terrestre'}`}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1.5 cursor-pointer"
+            className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
             aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
           {error && (
-            <div className="p-3 rounded bg-red-950/70 border border-red-500/40 text-xs text-red-200">
+            <div className="p-2.5 rounded bg-red-950/70 border border-red-500/40 text-xs text-red-200">
               {error}
             </div>
           )}
 
-          {/* Cuadrante de Paz Selector */}
-          <div className="bg-teal-950/30 border border-teal-500/35 rounded-md p-3 space-y-2">
-            <label className="block text-xs font-semibold text-teal-200 flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-teal-400" />
-              Cuadrante de Paz Patrullado — Estado Trujillo
-            </label>
-            <select
-              value={cuadrantePaz}
-              onChange={(e) => handleCuadranteChange(e.target.value)}
-              className="w-full bg-[#0B1117] border border-teal-700/60 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-teal-400"
-            >
-              <option value="">Sin asignar / Patrullaje fuera de cuadrante</option>
-              {TRUJILLO_CUADRANTES_PAZ.map((q) => (
-                <option key={q.codigo} value={q.codigo}>
-                  {q.codigo} · {q.municipio} — {q.nombre} ({CUADRANTE_TYPE_LABELS[q.tipo]})
-                </option>
-              ))}
-            </select>
-            {selectedCuadranteObj && (
-              <div className="text-[11px] text-teal-200/80 leading-snug">
-                <span className="font-semibold text-teal-300">Cobertura:</span>{' '}
-                {selectedCuadranteObj.sectores} · <span className="text-slate-300">{selectedCuadranteObj.organismo}</span>
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              Nombre del Punto / Sector Patrullado
-            </label>
-            <input
-              type="text"
-              required
-              minLength={3}
-              maxLength={120}
-              placeholder="Ej. Recorrido Cuadrante Vial Troncal 001 / Verificación Santa Apolonia"
-              value={titulo}
-              onChange={(e) => setTitulo(e.target.value)}
-              className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-teal-500"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Unified Location & Cuadrante Block */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Condición del Sector</label>
+              <label className="block text-[11px] text-teal-200 mb-1 flex items-center gap-1">
+                <Shield className="w-3 h-3 text-teal-400" />
+                Cuadrante de Paz
+              </label>
               <select
-                value={condicionSector}
-                onChange={(e) => setCondicionSector(e.target.value as PatrolCondition)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
+                value={cuadrantePaz}
+                onChange={(e) => handleCuadranteChange(e.target.value)}
+                className="w-full bg-[#0B1117] border border-teal-700/60 rounded-md px-2 py-2 text-xs text-white focus:outline-none focus:border-teal-400"
               >
-                {(Object.keys(PATROL_CONDITION_LABELS) as PatrolCondition[]).map((key) => (
-                  <option key={key} value={key}>
-                    {PATROL_CONDITION_LABELS[key]}
+                <option value="">Fuera de cuadrante</option>
+                {TRUJILLO_CUADRANTES_PAZ.map((q) => (
+                  <option key={q.codigo} value={q.codigo}>
+                    {q.codigo} · {q.municipio} ({CUADRANTE_TYPE_LABELS[q.tipo]})
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Flujo Vehicular / Lanchas</label>
-              <select
-                value={flujoVehicular}
-                onChange={(e) => setFlujoVehicular(e.target.value as TrafficFlow)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
-              >
-                {(Object.keys(TRAFFIC_FLOW_LABELS) as TrafficFlow[]).map((key) => (
-                  <option key={key} value={key}>
-                    {TRAFFIC_FLOW_LABELS[key]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Iluminación / Visibilidad</label>
-              <select
-                value={iluminacion}
-                onChange={(e) => setIluminacion(e.target.value as LightingCondition)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
-              >
-                {(Object.keys(LIGHTING_CONDITION_LABELS) as LightingCondition[]).map((key) => (
-                  <option key={key} value={key}>
-                    {LIGHTING_CONDITION_LABELS[key]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Municipio</label>
+              <label className="block text-[11px] text-slate-400 mb-1">Municipio</label>
               <select
                 value={municipio}
                 onChange={(e) => setMunicipio(e.target.value)}
@@ -325,7 +280,9 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Sector / Referencia</label>
+              <label className="block text-[11px] text-slate-400 mb-1">
+                Sector / Punto Patrullado *
+              </label>
               <input
                 type="text"
                 required
@@ -334,114 +291,201 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
                 placeholder="Ej. Km 12 vía Santa Apolonia"
                 value={sector}
                 onChange={(e) => setSector(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
+                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
               />
             </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Vía</label>
-              <select
-                value={modalidad}
-                onChange={(e) => setModalidad(e.target.value as OperationMode)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
-              >
-                <option value="terrestre">Terrestre</option>
-                <option value="lacustre">Lacustre (Lago)</option>
-              </select>
-            </div>
           </div>
+          {selectedCuadranteObj && (
+            <div className="text-[11px] text-teal-200/80 bg-teal-950/25 border border-teal-500/25 rounded px-2.5 py-1.5 leading-snug">
+              <span className="font-semibold text-teal-300">Cobertura:</span>{' '}
+              {selectedCuadranteObj.sectores}
+            </div>
+          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Sector Conditions */}
+          <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Comisión Patrullera</label>
+              <label className="block text-[11px] text-slate-400 mb-1">Condición</label>
               <select
-                value={commissionId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setCommissionId(id);
-                  const found = commissions.find((c) => c.id === id);
-                  if (found) {
-                    setPatrulladoPor(`${found.jefeGrado} ${found.jefeNombre}`);
-                    setModalidad(found.modalidad);
-                    if (found.cuadrantePaz) setCuadrantePaz(found.cuadrantePaz);
-                  }
-                }}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
+                value={condicionSector}
+                onChange={(e) => setCondicionSector(e.target.value as PatrolCondition)}
+                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
               >
-                <option value="">Patrullaje Independiente / Puesto</option>
-                {commissions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.codigo} — {c.jefeGrado} {c.jefeNombre}
+                {(Object.keys(PATROL_CONDITION_LABELS) as PatrolCondition[]).map((key) => (
+                  <option key={key} value={key}>
+                    {PATROL_CONDITION_LABELS[key]}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Patrullado Por</label>
-              <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={100}
-                value={patrulladoPor}
-                onChange={(e) => setPatrulladoPor(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
-              />
+              <label className="block text-[11px] text-slate-400 mb-1">Flujo</label>
+              <select
+                value={flujoVehicular}
+                onChange={(e) => setFlujoVehicular(e.target.value as TrafficFlow)}
+                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
+              >
+                {(Object.keys(TRAFFIC_FLOW_LABELS) as TrafficFlow[]).map((key) => (
+                  <option key={key} value={key}>
+                    {TRAFFIC_FLOW_LABELS[key]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Visibilidad</label>
+              <select
+                value={iluminacion}
+                onChange={(e) => setIluminacion(e.target.value as LightingCondition)}
+                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-2 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
+              >
+                {(Object.keys(LIGHTING_CONDITION_LABELS) as LightingCondition[]).map((key) => (
+                  <option key={key} value={key}>
+                    {LIGHTING_CONDITION_LABELS[key]}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* Coordinates with live GPS capture */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs text-slate-400">Coordenadas del Punto</label>
-              <button
-                type="button"
-                disabled={locatingGps}
-                onClick={handleUseMyGps}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-300 hover:text-teal-200 cursor-pointer disabled:opacity-50"
-              >
-                <Crosshair className="w-3.5 h-3.5" />
-                {locatingGps ? 'Obteniendo GPS...' : 'Capturar mi GPS actual'}
-              </button>
+          {/* Compact Coords + Patrol Metadata Bar */}
+          <div className="bg-[#0B1117] border border-slate-800 rounded-md px-3 py-2 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-300 min-w-0">
+                <span className="font-mono-tabular text-slate-200">
+                  {Number.isFinite(numericLat) ? numericLat.toFixed(5) : '0'},{' '}
+                  {Number.isFinite(numericLng) ? numericLng.toFixed(5) : '0'}
+                </span>
+                <span className="text-slate-600">·</span>
+                <span className="truncate text-slate-400">Por: {patrulladoPor}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={locatingGps}
+                  onClick={handleUseMyGps}
+                  className="inline-flex items-center gap-1 font-semibold text-teal-300 hover:text-teal-200 cursor-pointer disabled:opacity-50"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  {locatingGps ? 'GPS...' : 'Mi GPS'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedMeta((v) => !v)}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3 h-3" />
+                  <span>{showAdvancedMeta ? 'Ocultar' : 'Ajustar'}</span>
+                  {showAdvancedMeta ? (
+                    <ChevronUp className="w-3 h-3" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3" />
+                  )}
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                type="number"
-                step="0.000001"
-                required
-                aria-label="Latitud"
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs font-mono-tabular text-white"
-              />
-              <input
-                type="number"
-                step="0.000001"
-                required
-                aria-label="Longitud"
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs font-mono-tabular text-white"
-              />
-            </div>
+
+            {showAdvancedMeta && (
+              <div className="pt-2 border-t border-slate-800 space-y-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Latitud</label>
+                    <input
+                      type="number"
+                      step="0.000001"
+                      required
+                      aria-label="Latitud"
+                      value={lat}
+                      onChange={(e) => setLat(e.target.value)}
+                      className="w-full bg-[#111822] border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono-tabular text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Longitud</label>
+                    <input
+                      type="number"
+                      step="0.000001"
+                      required
+                      aria-label="Longitud"
+                      value={lng}
+                      onChange={(e) => setLng(e.target.value)}
+                      className="w-full bg-[#111822] border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono-tabular text-white"
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Ámbito</label>
+                    <select
+                      value={modalidad}
+                      onChange={(e) => setModalidad(e.target.value as OperationMode)}
+                      className="w-full bg-[#111822] border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white"
+                    >
+                      <option value="terrestre">Terrestre</option>
+                      <option value="lacustre">Lacustre (Lago)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Comisión Patrullera
+                    </label>
+                    <select
+                      value={commissionId}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        setCommissionId(id);
+                        const found = commissions.find((c) => c.id === id);
+                        if (found) {
+                          setPatrulladoPor(`${found.jefeGrado} ${found.jefeNombre}`);
+                          setModalidad(found.modalidad);
+                          if (found.cuadrantePaz) setCuadrantePaz(found.cuadrantePaz);
+                        }
+                      }}
+                      className="w-full bg-[#111822] border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white"
+                    >
+                      <option value="">Patrullaje Independiente / Puesto</option>
+                      {commissions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.codigo} — {c.jefeGrado} {c.jefeNombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Patrullado Por
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      value={patrulladoPor}
+                      onChange={(e) => setPatrulladoPor(e.target.value)}
+                      className="w-full bg-[#111822] border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              Características de lo Visto en el Cuadrante / Seguridad Vial
+            <label className="block text-[11px] text-slate-400 mb-1">
+              Observaciones del Patrullaje *
             </label>
             <textarea
-              rows={3}
+              rows={2}
               required
               minLength={3}
               maxLength={700}
-              placeholder="Describe estado de la vía o costa, controles de seguridad vial, entrevistas a voceros comunales/fincas, puntos ciegos, señales de alerta..."
+              placeholder="Estado de la vía o costa, controles preventivos, entrevistas a voceros o alertas detectadas..."
               value={caracteristicasVistas}
               onChange={(e) => setCaracteristicasVistas(e.target.value)}
-              className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-teal-500"
+              className="w-full bg-[#0B1117] border border-slate-700 rounded-md px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
             />
           </div>
 
-          {/* Geotagged Site Photo Picker */}
           <GeoPhotoPicker
             lat={numericLat}
             lng={numericLng}
@@ -459,16 +503,16 @@ export const PatrolPointFormModal: React.FC<PatrolPointFormModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-300 bg-[#192332] hover:bg-[#233145] rounded-md cursor-pointer"
+              className="min-h-[38px] px-4 py-2 text-xs font-semibold text-slate-300 bg-[#192332] hover:bg-[#233145] rounded-md cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[40px] px-5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-500 disabled:opacity-50 rounded-md cursor-pointer"
+              className="min-h-[38px] px-5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-500 disabled:opacity-50 rounded-md cursor-pointer"
             >
-              {saving ? 'Guardando...' : 'Registrar Punto Patrullado'}
+              {saving ? 'Guardando...' : 'Registrar Patrullaje'}
             </button>
           </div>
         </form>

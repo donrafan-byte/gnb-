@@ -34,6 +34,7 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  MoreVertical,
   Navigation,
   Phone,
   Plus,
@@ -338,6 +339,7 @@ export default function App() {
   } | null>(null);
 
   const [mapMode, setMapMode] = useState<TacticalMapMode>('inspect');
+  const [mobileHeaderMenuOpen, setMobileHeaderMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'windowed' | 'fullscreen'>('windowed');
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const isFullscreen = viewMode === 'fullscreen' || isNativeFullscreen;
@@ -3853,7 +3855,7 @@ export default function App() {
       <header
         className={`${
           isExpandedFallback ? 'hidden' : 'flex'
-        } h-13 md:h-14 bg-[#0E151E] border-b border-slate-800 px-3.5 md:px-5 items-center justify-between gap-3 md:gap-6 shrink-0 z-30`}
+        } h-13 md:h-14 bg-[#0E151E] border-b border-slate-800 px-2.5 sm:px-3.5 md:px-5 items-center justify-between gap-2 md:gap-6 shrink-0 z-30 relative`}
       >
         <button
           type="button"
@@ -3861,16 +3863,17 @@ export default function App() {
             setActiveTab('mapa');
             setMobileMapPane('mapa');
           }}
-          className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer text-left"
+          className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer text-left"
         >
           <img
             src="/assets/escudo-czgnb23.png"
             alt="Escudo Comando de Zona Nro. 23 GNB Trujillo"
-            className="w-10 h-10 md:w-11 md:h-11 object-contain shrink-0 drop-shadow"
+            className="w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 object-contain shrink-0 drop-shadow"
           />
           <div className="leading-tight">
-            <span className="block font-display text-base md:text-lg font-bold tracking-wide text-white">
-              CZGNB-23 Trujillo
+            <span className="block font-display text-sm sm:text-base md:text-lg font-bold tracking-wide text-white">
+              <span className="sm:hidden">CZ-23</span>
+              <span className="hidden sm:inline">CZGNB-23 Trujillo</span>
             </span>
             <span className="hidden sm:block text-[10px] font-medium text-emerald-400/90 tracking-wide">
               Comando de Zona Nro. 23 GNB
@@ -3905,14 +3908,14 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {isCommandAdmin && (
             <button
               type="button"
               onClick={() =>
                 openAuditModal(pendingOfficers.length > 0 ? 'control_acceso' : 'usuarios')
               }
-              className={`relative inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`relative inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 pendingOfficers.length > 0
                   ? 'bg-amber-950/90 hover:bg-amber-900 border-amber-500/80 text-amber-100'
                   : 'text-slate-200 hover:text-white bg-[#16202E] hover:bg-[#1E2C3E] border-slate-700/80'
@@ -3962,7 +3965,7 @@ export default function App() {
           />
           <a
             href={`tel:${sanitizePhoneForTel(EMERGENCY_CALL_CONTACTS.ven911.phone)}`}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-600 border border-red-400/70 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-600 border border-red-400/70 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={`${EMERGENCY_CALL_CONTACTS.ven911.fullLabel} (${EMERGENCY_CALL_CONTACTS.ven911.phone})`}
             aria-label="Llamar al 911 Emergencias"
           >
@@ -3971,7 +3974,7 @@ export default function App() {
           </a>
           <a
             href={`tel:${sanitizePhoneForTel(EMERGENCY_CALL_CONTACTS.siipol.phone)}`}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-600 border border-sky-400/70 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-600 border border-sky-400/70 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={`${EMERGENCY_CALL_CONTACTS.siipol.fullLabel} (${EMERGENCY_CALL_CONTACTS.siipol.phone})`}
             aria-label="Llamar a SIIPOL"
           >
@@ -3981,7 +3984,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setDailyReportOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-emerald-100 hover:text-white bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-500/40 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-emerald-100 hover:text-white bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-500/40 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Generar Parte Operativo Consolidado 24h (WhatsApp, Telegram, PNG o TXT)"
             aria-label="Abrir Parte Operativo Consolidado 24h"
           >
@@ -3993,7 +3996,7 @@ export default function App() {
             onClick={() =>
               setSettingsModal({ open: true, initialTab: 'notificaciones' })
             }
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-slate-200 hover:text-white bg-[#16202E] hover:bg-[#1E2C3E] border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-slate-200 hover:text-white bg-[#16202E] hover:bg-[#1E2C3E] border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Perfil y Ajustes de Notificaciones Push (S.O.S, Novedades e Inteligencia)"
             aria-label="Abrir perfil y ajustes de notificaciones"
           >
@@ -4003,7 +4006,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => void handleToggleViewMode()}
-            className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isFullscreen
                 ? 'text-amber-100 bg-amber-950/80 hover:bg-amber-900 border-amber-500/70'
                 : 'text-slate-200 hover:text-white bg-[#16202E] hover:bg-[#1E2C3E] border-slate-700/80'
@@ -4023,7 +4026,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setHelpModalOpen(true)}
-            className="hidden sm:inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-slate-200 hover:text-white bg-[#16202E] hover:bg-[#1E2C3E] border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-slate-200 hover:text-white bg-[#16202E] hover:bg-[#1E2C3E] border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Ayuda — Manual de uso de la aplicación"
             aria-label="Abrir ayuda y guía de uso"
           >
@@ -4034,13 +4037,96 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCommissionModal({ open: true, editing: null })}
-              className="inline-flex items-center gap-1.5 px-3 md:px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 md:px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Crear Nueva Comisión"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Nueva Comisión</span>
-              <span className="sm:hidden">Comisión</span>
+              <span className="sm:hidden">Com.</span>
             </button>
           )}
+          {/* Mobile Overflow Menu so all secondary options remain 1 tap away without overflowing */}
+          <div className="relative md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileHeaderMenuOpen((v) => !v)}
+              className={`inline-flex items-center justify-center p-2 text-xs font-semibold border rounded-md transition-colors cursor-pointer ${
+                mobileHeaderMenuOpen
+                  ? 'bg-emerald-900/80 border-emerald-400 text-white'
+                  : 'bg-[#16202E] hover:bg-[#1E2C3E] border-slate-700/80 text-slate-200'
+              }`}
+              aria-label="Más opciones"
+              aria-expanded={mobileHeaderMenuOpen}
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+            {mobileHeaderMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMobileHeaderMenuOpen(false)}
+                />
+                <div className="absolute right-0 mt-1.5 w-56 bg-[#111822] border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 text-xs">
+                  <a
+                    href={`tel:${sanitizePhoneForTel(EMERGENCY_CALL_CONTACTS.siipol.phone)}`}
+                    onClick={() => setMobileHeaderMenuOpen(false)}
+                    className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-sky-200 hover:bg-slate-800/80 font-semibold"
+                  >
+                    <Phone className="w-4 h-4 text-sky-400 shrink-0" />
+                    Llamar a SIIPOL
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      setDailyReportOpen(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-emerald-200 hover:bg-slate-800/80 font-semibold text-left cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                    Parte Operativo 24h
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      void handleToggleViewMode();
+                    }}
+                    className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-slate-100 hover:bg-slate-800/80 font-semibold text-left cursor-pointer"
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="w-4 h-4 text-amber-300 shrink-0" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    )}
+                    {isFullscreen ? 'Ver en ventana' : 'Pantalla completa'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      setSettingsModal({ open: true, initialTab: 'notificaciones' });
+                    }}
+                    className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-slate-100 hover:bg-slate-800/80 font-semibold text-left cursor-pointer"
+                  >
+                    <Settings className="w-4 h-4 text-emerald-400 shrink-0" />
+                    Perfil y Ajustes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      setHelpModalOpen(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-slate-100 hover:bg-slate-800/80 font-semibold text-left cursor-pointer border-t border-slate-800 mt-1 pt-2.5"
+                  >
+                    <HelpCircle className="w-4 h-4 text-sky-400 shrink-0" />
+                    Ayuda / Manual
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 

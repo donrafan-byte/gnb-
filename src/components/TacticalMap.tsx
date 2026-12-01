@@ -978,10 +978,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const activeLiveLocations = liveLocations.filter((l) => l.enComision);
 
   return (
-    <div className="relative w-full h-full min-h-[540px] bg-[#0B1117] overflow-hidden flex flex-col">
-      {/* Map Action & Layer Toolbar */}
-      <div className="bg-[#111822] border-b border-slate-800/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-10">
-        <div className="flex items-center gap-1.5 flex-wrap">
+    <div className="relative w-full h-full min-h-0 bg-[#0B1117] overflow-hidden flex flex-col">
+      {/* Map Action & Layer Toolbar (single scrollable strip on phones, full wrap on desktop) */}
+      <div className="shrink-0 bg-[#111822] border-b border-slate-800/90 px-2.5 md:px-3 py-1.5 md:py-2 flex items-center md:flex-wrap justify-between gap-2 overflow-x-auto md:overflow-visible z-10">
+        <div className="flex items-center gap-1.5 shrink-0 md:shrink md:flex-wrap">
           <button
             type="button"
             onClick={() => setSearchPanelOpen((v) => !v)}
@@ -1099,7 +1099,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         </div>
 
         {/* Layer Toggles & Map Type */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0 md:shrink md:flex-wrap">
           <button
             type="button"
             onClick={() => setMobileLayersOpen((v) => !v)}
@@ -1321,7 +1321,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       {/* Institutional Category Filter Bar (visible when Organismos layer is active) */}
       {layers.friendlyForces && friendlyForces.length > 0 && (
-        <div className="px-3 py-1.5 bg-[#0D141F] border-b border-slate-800/90 flex items-center gap-1.5 overflow-x-auto">
+        <div className="shrink-0 px-2.5 md:px-3 py-1.5 bg-[#0D141F] border-b border-slate-800/90 flex items-center gap-1.5 overflow-x-auto">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap shrink-0 mr-1">
             Organismos Edo. Trujillo:
           </span>
@@ -1408,9 +1408,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         </div>
       )}
 
-      {/* Map Canvas (Explicit full height container) */}
+      {/* Map Canvas (Explicit full height container without crushing toolbars on mobile) */}
       <div
-        className={`relative flex-1 w-full min-h-[480px] ${
+        className={`relative flex-1 min-h-[220px] lg:min-h-[480px] w-full ${
           mapMode !== 'inspect' ? 'cursor-crosshair' : ''
         }`}
       >
@@ -1755,7 +1755,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                     <div
                       className={`flex items-center gap-1 px-1.5 py-1 rounded-md border shadow-lg hover:scale-105 transition-transform ${
                         isPublicOrder
-                          ? 'bg-fuchsia-950/95 border-fuchsia-300 text-fuchsia-50'
+                          ? 'bg-red-900/95 border-red-300 text-white'
                           : isTraffic
                             ? 'bg-sky-950/95 border-sky-300 text-sky-50'
                             : isViolent
@@ -1766,11 +1766,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                                   ? 'bg-red-900/95 border-red-300 text-white'
                                   : inc.severidad === 'alta'
                                     ? 'bg-orange-900/95 border-orange-300 text-orange-50'
-                                    : 'bg-amber-900/95 border-amber-300 text-amber-50'
+                                    : 'bg-amber-950/95 border-amber-300 text-amber-50'
                       }`}
                     >
                       {isPublicOrder ? (
-                        <Megaphone className="w-3 h-3 text-fuchsia-300 shrink-0" />
+                        <Megaphone className="w-3 h-3 text-red-200 shrink-0" />
                       ) : isTraffic ? (
                         <Car className="w-3 h-3 text-sky-300 shrink-0" />
                       ) : isViolent ? (
@@ -3058,7 +3058,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 Cuadrantes / Patrullaje
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-fuchsia-400 inline-block" />
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
                 Manifestación / Cierre
               </span>
               <span className="inline-flex items-center gap-1.5">

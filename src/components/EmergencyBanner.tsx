@@ -1,5 +1,15 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, MapPin, Phone, Share2, Volume2, VolumeX } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+  Phone,
+  Share2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type { Commission, FriendlyForce } from '../types/operations';
 import { AGENCY_SHORT_LABELS, AGENCY_STYLES } from '../types/operations';
 import { distanceKm, estimateResponseMinutes, sanitizePhoneForTel } from '../lib/geo';
@@ -27,33 +37,73 @@ export const EmergencyBanner: React.FC<EmergencyBannerProps> = ({
   onResolveAlert,
   onShareAlert,
 }) => {
+  const [mobileExpanded, setMobileExpanded] = useState(false);
+
   if (alertCommissions.length === 0) return null;
 
   return (
     <div
       role="alert"
-      className="bg-red-950/95 border-b border-red-500/70 px-4 py-2.5 text-red-50 z-40"
+      className="bg-red-950/95 border-b border-red-500/70 px-2.5 sm:px-4 py-1.5 sm:py-2.5 text-red-50 shrink-0 z-20"
     >
       <div className="max-w-[1600px] mx-auto space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-red-200">
-            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-            <span>
-              ALERTA DE APOYO ACTIVA ({alertCommissions.length}{' '}
-              {alertCommissions.length === 1 ? 'COMISIÓN REQUIERE REFUERZO' : 'COMISIONES REQUIEREN REFUERZO'})
-            </span>
-          </div>
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={onToggleMute}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium bg-red-900/80 hover:bg-red-800 border border-red-400/30 rounded text-red-100 cursor-pointer whitespace-nowrap shrink-0"
+            onClick={() => setMobileExpanded((v) => !v)}
+            className="flex items-center gap-2 text-xs font-bold tracking-wide text-red-200 min-w-0 flex-1 text-left sm:cursor-default cursor-pointer"
           >
-            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            {muted ? 'Sonido silenciado' : 'Silenciar alerta'}
+            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+            <span className="truncate sm:whitespace-normal">
+              <span className="sm:hidden">
+                SOS ACTIVO ({alertCommissions.length}) · {alertCommissions[0].codigo}
+              </span>
+              <span className="hidden sm:inline">
+                ALERTA DE APOYO ACTIVA ({alertCommissions.length}{' '}
+                {alertCommissions.length === 1
+                  ? 'COMISIÓN REQUIERE REFUERZO'
+                  : 'COMISIONES REQUIEREN REFUERZO'}
+                )
+              </span>
+            </span>
           </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[11px] font-medium bg-red-900/80 hover:bg-red-800 border border-red-400/30 rounded text-red-100 cursor-pointer whitespace-nowrap shrink-0"
+              aria-label={muted ? 'Activar sonido de alerta' : 'Silenciar alerta'}
+            >
+              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {muted ? 'Sonido silenciado' : 'Silenciar alerta'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileExpanded((v) => !v)}
+              className="sm:hidden inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-semibold bg-red-900/90 border border-red-400/50 rounded text-red-100 cursor-pointer whitespace-nowrap"
+            >
+              {mobileExpanded ? (
+                <>
+                  <span>Ocultar</span>
+                  <ChevronUp className="w-3 h-3" />
+                </>
+              ) : (
+                <>
+                  <span>Ver SOS</span>
+                  <ChevronDown className="w-3 h-3" />
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+        <div
+          className={`${
+            mobileExpanded ? 'grid' : 'hidden sm:grid'
+          } grid-cols-1 lg:grid-cols-2 gap-2 max-h-[40vh] sm:max-h-none overflow-y-auto`}
+        >
           {alertCommissions.map((comm) => {
             const nearestFriendly = friendlyForces
               .filter((f) => f.disponible)

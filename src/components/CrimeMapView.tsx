@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Calendar,
   Camera,
   Car,
   CheckCircle2,
@@ -11,7 +12,9 @@ import {
   Edit3,
   ExternalLink,
   Flame,
+  History,
   Leaf,
+  Map as MapIcon,
   MapPin,
   Megaphone,
   Pause,
@@ -75,6 +78,118 @@ import {
   type HeatmapTimeRange,
 } from './IncidentHeatmapOverlay';
 
+export type CrimeViewSection =
+  | 'novedades'
+  | 'historico'
+  | 'mapa_calor'
+  | 'cuadrantes'
+  | 'patrullaje'
+  | 'ovs';
+
+const LIVE_INCIDENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const MONTH_NAMES_ES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+] as const;
+
+const MONTH_SHORT_ES = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+] as const;
+
+const WEEKDAY_SHORT_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
+
+function getIsoWeekInfo(ms: number) {
+  const local = new Date(ms);
+  const startOfDay = new Date(local.getFullYear(), local.getMonth(), local.getDate());
+  const dayOfWeek = (startOfDay.getDay() + 6) % 7; // Mon=0 .. Sun=6
+  const monday = new Date(startOfDay);
+  monday.setDate(startOfDay.getDate() - dayOfWeek);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  // ISO week calculation using Thursday of the week
+  const thursday = new Date(monday);
+  thursday.setDate(monday.getDate() + 3);
+  const isoYear = thursday.getFullYear();
+  const jan4 = new Date(isoYear, 0, 4);
+  const jan4Day = (jan4.getDay() + 6) % 7;
+  const week1Monday = new Date(jan4);
+  week1Monday.setDate(jan4.getDate() - jan4Day);
+  const diffDays = Math.round((monday.getTime() - week1Monday.getTime()) / (24 * 3600 * 1000));
+  const week = Math.floor(diffDays / 7) + 1;
+  const weekStr = String(week).padStart(2, '0');
+  const key = `${isoYear}-W${weekStr}`;
+  const rangeStr = `${String(monday.getDate()).padStart(2, '0')} ${MONTH_SHORT_ES[monday.getMonth()]} – ${String(sunday.getDate()).padStart(2, '0')} ${MONTH_SHORT_ES[sunday.getMonth()]}`;
+
+  return {
+    isoYear,
+    week,
+    key,
+    shortLabel: `Sem ${weekStr}`,
+    rangeStr,
+    label: `Sem ${weekStr} · ${isoYear} (${rangeStr})`,
+    sortValue: isoYear * 100 + week,
+  };
+}
+
+function getMonthInfo(ms: number) {
+  const d = new Date(ms);
+  const year = d.getFullYear();
+  const monthIdx = d.getMonth();
+  const monthStr = String(monthIdx + 1).padStart(2, '0');
+  return {
+    year,
+    monthIdx,
+    key: `${year}-${monthStr}`,
+    label: `${MONTH_NAMES_ES[monthIdx]} ${year}`,
+    shortLabel: `${MONTH_SHORT_ES[monthIdx]} ${String(year).slice(-2)}`,
+    sortValue: year * 100 + (monthIdx + 1),
+  };
+}
+
+function formatIncidentDateTime(inc: Incident): string {
+  const ms = getIncidentTimestampMs(inc);
+  const d = new Date(ms);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+}
+
+function formatIncidentRelativeAge(ms: number, nowMs: number): string {
+  const diffMin = Math.max(0, Math.floor((nowMs - ms) / 60000));
+  if (diffMin < 1) return 'Ahora';
+  if (diffMin < 60) return `Hace ${diffMin} min`;
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 24) return `Hace ${diffH} h`;
+  const diffD = Math.floor(diffH / 24);
+  return `Hace ${diffD} d`;
+}
+
 interface CrimeMapViewProps {
   incidents: Incident[];
   patrolPoints: PatrolPoint[];
@@ -88,6 +203,7 @@ interface CrimeMapViewProps {
   canEditAll?: boolean;
   isCommandAdmin?: boolean;
   canDelete?: boolean;
+  requestedSection?: { section: CrimeViewSection; seq: number } | null;
   onStartMarkOnMap: () => void;
   onStartMarkPatrolOnMap: () => void;
   onQuickRegisterIncident: (defaultTipo?: IncidentType, cuadrante?: CuadrantePaz) => void;
@@ -128,6 +244,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   canEditAll = false,
   isCommandAdmin = false,
   canDelete = true,
+  requestedSection = null,
   onStartMarkOnMap,
   onStartMarkPatrolOnMap,
   onQuickRegisterIncident,
@@ -154,14 +271,294 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
   onOpenOvsMap,
   onFocusOvsMunicipality,
 }) => {
-  const [section, setSection] = useState<'novedades' | 'mapa_calor' | 'cuadrantes' | 'patrullaje' | 'ovs'>(
-    'novedades'
-  );
+  const [section, setSection] = useState<CrimeViewSection>('novedades');
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [categoryFilter, setCategoryFilter] = useState<'all' | IncidentCategoryGroup>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | IncidentType>('all');
   const [cuadranteFilter, setCuadranteFilter] = useState<string>('all');
   const [patrolConditionFilter, setPatrolConditionFilter] = useState<'all' | PatrolCondition>('all');
   const [modeFilter, setModeFilter] = useState<'all' | 'terrestre' | 'lacustre'>('all');
+
+  // Histórico (Semanal / Mensual / Archivo completo) state
+  const [historyMode, setHistoryMode] = useState<'semana' | 'mes' | 'todo'>('semana');
+  const [selectedWeekKey, setSelectedWeekKey] = useState<string>(() => getIsoWeekInfo(Date.now()).key);
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string>(() => getMonthInfo(Date.now()).key);
+  const [historyCategory, setHistoryCategory] = useState<'all' | IncidentCategoryGroup>('all');
+  const [historyMunicipality, setHistoryMunicipality] = useState<string>('all');
+  const [historySearch, setHistorySearch] = useState<string>('');
+  const [showHistoryMap, setShowHistoryMap] = useState<boolean>(true);
+  const [historyMapFocus, setHistoryMapFocus] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+    seq: number;
+  } | null>(null);
+  const historyMapContainerRef = useRef<HTMLDivElement | null>(null);
+  const DEFAULT_HISTORY_LAYERS = useMemo<MapLayerVisibility>(
+    () => ({
+      boundaries: true,
+      ovsChoropleth: false,
+      commissions: false,
+      zoneUnits: false,
+      cuadrantesPaz: false,
+      sectorGeofence: false,
+      incidents: true,
+      heatmap: false,
+      patrolPoints: false,
+      liveUsers: false,
+      crimeZones: false,
+      gangZones: false,
+      friendlyForces: false,
+    }),
+    []
+  );
+  const [historyMapLayers, setHistoryMapLayers] = useState<MapLayerVisibility>(
+    () => ({ ...DEFAULT_HISTORY_LAYERS })
+  );
+
+  // Sync externally requested sub-section (e.g. clicking "Ver Histórico" from live TacticalMap)
+  useEffect(() => {
+    if (requestedSection?.section) {
+      setSection(requestedSection.section);
+    }
+  }, [requestedSection?.seq, requestedSection?.section]);
+
+  // Refresh rolling 24h cutoff every 60s so older incidents transition automatically to Histórico
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowTick(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const liveIncidents24h = useMemo(() => {
+    const cutoff = nowTick - LIVE_INCIDENT_WINDOW_MS;
+    return incidents.filter((inc) => getIncidentTimestampMs(inc) >= cutoff);
+  }, [incidents, nowTick]);
+
+  const archivedIncidentsCount = Math.max(0, incidents.length - liveIncidents24h.length);
+
+  // Available ISO weeks & months across all stored incidents
+  const weekOptions = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; shortLabel: string; rangeStr: string; count: number; sortValue: number }
+    >();
+    const currentWeek = getIsoWeekInfo(nowTick);
+    map.set(currentWeek.key, {
+      key: currentWeek.key,
+      label: currentWeek.label,
+      shortLabel: currentWeek.shortLabel,
+      rangeStr: currentWeek.rangeStr,
+      count: 0,
+      sortValue: currentWeek.sortValue,
+    });
+    for (const inc of incidents) {
+      const info = getIsoWeekInfo(getIncidentTimestampMs(inc));
+      const existing = map.get(info.key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(info.key, {
+          key: info.key,
+          label: info.label,
+          shortLabel: info.shortLabel,
+          rangeStr: info.rangeStr,
+          count: 1,
+          sortValue: info.sortValue,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.sortValue - a.sortValue);
+  }, [incidents, nowTick]);
+
+  const monthOptions = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; shortLabel: string; count: number; sortValue: number }
+    >();
+    const currentMonth = getMonthInfo(nowTick);
+    map.set(currentMonth.key, {
+      key: currentMonth.key,
+      label: currentMonth.label,
+      shortLabel: currentMonth.shortLabel,
+      count: 0,
+      sortValue: currentMonth.sortValue,
+    });
+    for (const inc of incidents) {
+      const info = getMonthInfo(getIncidentTimestampMs(inc));
+      const existing = map.get(info.key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(info.key, {
+          key: info.key,
+          label: info.label,
+          shortLabel: info.shortLabel,
+          count: 1,
+          sortValue: info.sortValue,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.sortValue - a.sortValue);
+  }, [incidents, nowTick]);
+
+  // If the current week/month has 0 entries but historical weeks/months have entries, select the most recent one with data
+  const hasAutoSelectedHistoryRef = useRef(false);
+  useEffect(() => {
+    if (hasAutoSelectedHistoryRef.current || incidents.length === 0) return;
+    hasAutoSelectedHistoryRef.current = true;
+    const activeWeek = weekOptions.find((w) => w.key === selectedWeekKey);
+    if (!activeWeek || activeWeek.count === 0) {
+      const firstPopulatedWeek = weekOptions.find((w) => w.count > 0);
+      if (firstPopulatedWeek) setSelectedWeekKey(firstPopulatedWeek.key);
+    }
+    const activeMonth = monthOptions.find((m) => m.key === selectedMonthKey);
+    if (!activeMonth || activeMonth.count === 0) {
+      const firstPopulatedMonth = monthOptions.find((m) => m.count > 0);
+      if (firstPopulatedMonth) setSelectedMonthKey(firstPopulatedMonth.key);
+    }
+  }, [incidents.length, weekOptions, monthOptions, selectedWeekKey, selectedMonthKey]);
+
+  const periodHistoricalIncidents = useMemo(() => {
+    if (historyMode === 'todo') return incidents;
+    if (historyMode === 'semana') {
+      return incidents.filter((inc) => getIsoWeekInfo(getIncidentTimestampMs(inc)).key === selectedWeekKey);
+    }
+    return incidents.filter((inc) => getMonthInfo(getIncidentTimestampMs(inc)).key === selectedMonthKey);
+  }, [incidents, historyMode, selectedWeekKey, selectedMonthKey]);
+
+  const filteredHistoricalIncidents = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return periodHistoricalIncidents
+      .filter((inc) => {
+        if (historyCategory !== 'all' && getIncidentCategory(inc.tipo) !== historyCategory) {
+          return false;
+        }
+        if (historyMunicipality !== 'all' && inc.municipio !== historyMunicipality) {
+          return false;
+        }
+        if (q) {
+          const hay =
+            `${inc.titulo} ${inc.descripcion || ''} ${inc.municipio} ${inc.sector || ''} ${inc.cuadrantePaz || ''} ${inc.reportadoPor || ''} ${INCIDENT_TYPE_LABELS[inc.tipo]}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => getIncidentTimestampMs(b) - getIncidentTimestampMs(a));
+  }, [periodHistoricalIncidents, historyCategory, historyMunicipality, historySearch]);
+
+  const historySummary = useMemo(() => {
+    let detenidos = 0;
+    let fallecidos = 0;
+    let lesionados = 0;
+    let live24hCount = 0;
+    const munCounts = new Map<string, number>();
+    const typeCounts = new Map<IncidentType, number>();
+    const cutoff = nowTick - LIVE_INCIDENT_WINDOW_MS;
+
+    for (const inc of filteredHistoricalIncidents) {
+      detenidos += inc.detenidosCount ?? 0;
+      fallecidos += inc.fallecidos ?? 0;
+      lesionados += inc.lesionados ?? 0;
+      if (getIncidentTimestampMs(inc) >= cutoff) live24hCount += 1;
+      const mun = inc.municipio || 'Estado Trujillo';
+      munCounts.set(mun, (munCounts.get(mun) ?? 0) + 1);
+      typeCounts.set(inc.tipo, (typeCounts.get(inc.tipo) ?? 0) + 1);
+    }
+
+    const topMunicipality = Array.from(munCounts.entries()).sort((a, b) => b[1] - a[1])[0] ?? null;
+    const topTypes = Array.from(typeCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+
+    return {
+      total: filteredHistoricalIncidents.length,
+      detenidos,
+      fallecidos,
+      lesionados,
+      live24hCount,
+      municipiosCount: munCounts.size,
+      topMunicipality,
+      topTypes,
+    };
+  }, [filteredHistoricalIncidents, nowTick]);
+
+  const historyBreakdown = useMemo(() => {
+    if (historyMode === 'semana') {
+      const counts = [0, 0, 0, 0, 0, 0, 0];
+      for (const inc of filteredHistoricalIncidents) {
+        const d = new Date(getIncidentTimestampMs(inc));
+        const idx = (d.getDay() + 6) % 7;
+        counts[idx] += 1;
+      }
+      return WEEKDAY_SHORT_ES.map((day, idx) => ({
+        key: String(idx),
+        label: day,
+        sublabel: '',
+        count: counts[idx],
+        drillMode: null as 'semana' | 'mes' | null,
+      }));
+    }
+    if (historyMode === 'mes') {
+      const map = new Map<string, { key: string; label: string; sublabel: string; count: number; sortValue: number }>();
+      for (const inc of filteredHistoricalIncidents) {
+        const info = getIsoWeekInfo(getIncidentTimestampMs(inc));
+        const existing = map.get(info.key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(info.key, {
+            key: info.key,
+            label: info.shortLabel,
+            sublabel: info.rangeStr,
+            count: 1,
+            sortValue: info.sortValue,
+          });
+        }
+      }
+      return Array.from(map.values())
+        .sort((a, b) => a.sortValue - b.sortValue)
+        .map((row) => ({ ...row, drillMode: 'semana' as const }));
+    }
+    const map = new Map<string, { key: string; label: string; sublabel: string; count: number; sortValue: number }>();
+    for (const inc of filteredHistoricalIncidents) {
+      const info = getMonthInfo(getIncidentTimestampMs(inc));
+      const existing = map.get(info.key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(info.key, {
+          key: info.key,
+          label: info.label,
+          sublabel: '',
+          count: 1,
+          sortValue: info.sortValue,
+        });
+      }
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.sortValue - a.sortValue)
+      .slice(0, 12)
+      .map((row) => ({ ...row, drillMode: 'mes' as const }));
+  }, [filteredHistoricalIncidents, historyMode]);
+
+  const activePeriodLabel = useMemo(() => {
+    if (historyMode === 'todo') return 'Todo el Histórico Registrado';
+    if (historyMode === 'semana') {
+      return weekOptions.find((w) => w.key === selectedWeekKey)?.label ?? selectedWeekKey;
+    }
+    return monthOptions.find((m) => m.key === selectedMonthKey)?.label ?? selectedMonthKey;
+  }, [historyMode, weekOptions, selectedWeekKey, monthOptions, selectedMonthKey]);
+
+  const handleLocateInHistoryMap = (inc: Incident) => {
+    setShowHistoryMap(true);
+    setHistoryMapLayers((prev) => ({ ...prev, incidents: true }));
+    setHistoryMapFocus({ lat: inc.lat, lng: inc.lng, zoom: 14, seq: Date.now() });
+    window.setTimeout(() => {
+      historyMapContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
 
   // Heatmap Temporal Density state (embedded TacticalMap inside Criminalidad)
   const [heatmapTimeRange, setHeatmapTimeRange] = useState<HeatmapTimeRange>('all');
@@ -286,7 +683,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
     return () => window.clearInterval(timer);
   }, [timelinePlaying]);
 
-  // Operational statistics across categories
+  // Operational statistics across categories (strictly for the rolling 24h live window)
   const stats = useMemo(() => {
     let vialCount = 0;
     let vialLesionados = 0;
@@ -306,7 +703,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
 
     let environmentalCount = 0;
 
-    incidents.forEach((inc) => {
+    liveIncidents24h.forEach((inc) => {
       const cat = getIncidentCategory(inc.tipo);
       if (cat === 'orden_publico') {
         publicOrderCount += 1;
@@ -352,10 +749,10 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
       securityOpen,
       environmentalCount,
     };
-  }, [incidents]);
+  }, [liveIncidents24h]);
 
   const filteredIncidents = useMemo(() => {
-    return incidents.filter((inc) => {
+    return liveIncidents24h.filter((inc) => {
       if (categoryFilter !== 'all' && getIncidentCategory(inc.tipo) !== categoryFilter) {
         return false;
       }
@@ -364,7 +761,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
       if (modeFilter !== 'all' && inc.modalidad !== modeFilter) return false;
       return true;
     });
-  }, [incidents, categoryFilter, typeFilter, cuadranteFilter, modeFilter]);
+  }, [liveIncidents24h, categoryFilter, typeFilter, cuadranteFilter, modeFilter]);
 
   const filteredPatrols = useMemo(() => {
     return patrolPoints.filter((pt) => {
@@ -381,19 +778,19 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
 
   const byMunicipality = useMemo(() => {
     const counts: Record<string, number> = {};
-    incidents.forEach((inc) => {
+    liveIncidents24h.forEach((inc) => {
       counts[inc.municipio] = (counts[inc.municipio] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [incidents]);
+  }, [liveIncidents24h]);
 
   const byType = useMemo(() => {
     const counts: Record<string, number> = {};
-    incidents.forEach((inc) => {
+    liveIncidents24h.forEach((inc) => {
       counts[inc.tipo] = (counts[inc.tipo] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [incidents]);
+  }, [liveIncidents24h]);
 
   // Live Cuadrantes de Paz coverage telemetry
   const cuadrantesCoverage = useMemo(() => {
@@ -511,23 +908,35 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
       </div>
 
       {/* Section Switcher */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 border-b border-slate-800">
         <button
           type="button"
           onClick={() => setSection('novedades')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
             section === 'novedades'
               ? 'border-amber-500 text-white'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
           <Flame className="w-4 h-4 text-amber-400" />
-          Novedades, Tránsito y Homicidios ({incidents.length})
+          Novedades Hoy · 24h ({liveIncidents24h.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('historico')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+            section === 'historico'
+              ? 'border-sky-400 text-white'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <History className="w-4 h-4 text-sky-400" />
+          Histórico Semanal / Mensual ({incidents.length})
         </button>
         <button
           type="button"
           onClick={() => setSection('mapa_calor')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
             section === 'mapa_calor'
               ? 'border-orange-500 text-white'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -539,19 +948,19 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
         <button
           type="button"
           onClick={() => setSection('cuadrantes')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
             section === 'cuadrantes'
               ? 'border-indigo-400 text-white'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
           <ShieldCheck className="w-4 h-4 text-indigo-400" />
-          Cuadrantes de Paz — Trujillo ({TRUJILLO_CUADRANTES_PAZ.length})
+          Cuadrantes de Paz ({TRUJILLO_CUADRANTES_PAZ.length})
         </button>
         <button
           type="button"
           onClick={() => setSection('patrullaje')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
             section === 'patrullaje'
               ? 'border-teal-500 text-white'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -563,7 +972,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
         <button
           type="button"
           onClick={() => setSection('ovs')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
             section === 'ovs'
               ? 'border-emerald-400 text-white'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -576,6 +985,35 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
 
       {section === 'novedades' && (
         <>
+          {/* Live 24h Window Notice + Quick Jump to Histórico */}
+          <div className="bg-[#111822] border border-amber-500/35 rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2.5 text-xs text-slate-200">
+              <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+              <div>
+                <span className="font-semibold text-white">Ventana en tiempo real (últimas 24 horas):</span>{' '}
+                Solo estas{' '}
+                <span className="font-mono-tabular font-semibold text-amber-300">
+                  {liveIncidents24h.length}
+                </span>{' '}
+                novedades se proyectan en el mapa táctico principal para mantener visibilidad limpia al día.
+                {archivedIncidentsCount > 0 && (
+                  <span className="text-slate-400">
+                    {' '}
+                    ({archivedIncidentsCount} novedades anteriores resguardadas en el Histórico).
+                  </span>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSection('historico')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <History className="w-3.5 h-3.5 text-sky-400" />
+              Consultar Histórico ({incidents.length})
+            </button>
+          </div>
+
           {/* 5-Card Operational KPI Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <button
@@ -713,18 +1151,18 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
             <div className="lg:col-span-6 bg-[#111822] border border-slate-800 rounded-md p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold text-white">
-                  Incidencia por Municipio
+                  Incidencia por Municipio (24h)
                 </h2>
                 <span className="font-mono-tabular text-xs text-slate-400">
-                  Total: {incidents.length} registros
+                  Hoy: {liveIncidents24h.length} registros
                 </span>
               </div>
               {byMunicipality.length === 0 ? (
-                <p className="text-xs text-slate-500">Sin novedades registradas todavía.</p>
+                <p className="text-xs text-slate-500">Sin novedades en las últimas 24 horas.</p>
               ) : (
                 <div className="space-y-2">
                   {byMunicipality.slice(0, 6).map(([mun, count]) => {
-                    const pct = Math.round((count / Math.max(1, incidents.length)) * 100);
+                    const pct = Math.round((count / Math.max(1, liveIncidents24h.length)) * 100);
                     return (
                       <div key={mun} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
@@ -746,7 +1184,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
             <div className="lg:col-span-6 bg-[#111822] border border-slate-800 rounded-md p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold text-white">
-                  Tipología Predominante (Vial, Homicidios y Delitos)
+                  Tipología Predominante (Últimas 24h)
                 </h2>
                 <span className="font-mono-tabular text-xs text-slate-400">
                   <span className="text-sky-400">{stats.vialCount} Vial</span> ·{' '}
@@ -755,14 +1193,14 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
                 </span>
               </div>
               {byType.length === 0 ? (
-                <p className="text-xs text-slate-500">Sin registros.</p>
+                <p className="text-xs text-slate-500">Sin registros en las últimas 24 horas.</p>
               ) : (
                 <div className="space-y-2">
                   {byType.slice(0, 6).map(([tipo, count]) => {
-                    const pct = Math.round((count / Math.max(1, incidents.length)) * 100);
+                    const pct = Math.round((count / Math.max(1, liveIncidents24h.length)) * 100);
                     const typed = tipo as IncidentType;
                     const cat = getIncidentCategory(typed);
-                  const barColor =
+                    const barColor =
                       cat === 'orden_publico'
                         ? 'bg-fuchsia-500'
                         : cat === 'vial'
@@ -812,7 +1250,7 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
               <div className="flex flex-wrap items-center gap-1 bg-[#111822] border border-slate-800 rounded-md p-1">
                 {(
                   [
-                    { id: 'all', label: `Todos (${incidents.length})` },
+                    { id: 'all', label: `Hoy 24h (${liveIncidents24h.length})` },
                     { id: 'orden_publico', label: `Protestas / Cierres (${stats.publicOrderCount})` },
                     { id: 'vial', label: `Seguridad Vial (${stats.vialCount})` },
                     { id: 'violento', label: `Homicidios / Graves (${stats.violentCount})` },
@@ -943,8 +1381,22 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
               <tbody className="divide-y divide-slate-800/70">
                 {filteredIncidents.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400">
-                      No hay registros que coincidan con los filtros seleccionados.
+                    <td colSpan={6} className="py-8 px-4 text-center text-slate-400 space-y-2">
+                      <div>
+                        {liveIncidents24h.length === 0
+                          ? 'Sin novedades registradas en las últimas 24 horas.'
+                          : 'No hay novedades de hoy (24h) que coincidan con los filtros seleccionados.'}
+                      </div>
+                      {incidents.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSection('historico')}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 text-xs font-semibold rounded cursor-pointer"
+                        >
+                          <History className="w-3.5 h-3.5 text-sky-400" />
+                          Ver {incidents.length} registros en el Histórico Semanal / Mensual
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -1299,6 +1751,581 @@ export const CrimeMapView: React.FC<CrimeMapViewProps> = ({
             </table>
           </div>
         </>
+      )}
+
+      {section === 'historico' && (
+        <div className="space-y-5">
+          {/* Period Controls & Filters */}
+          <div className="bg-[#111822] border border-slate-800 rounded-md p-4 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-bold text-white flex items-center gap-2">
+                  <History className="w-5 h-5 text-sky-400 shrink-0" />
+                  Histórico de Novedades y Ocurrencias
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Consulte ocurrencias acumuladas por semana, por mes o el archivo completo sin sobrecargar el mapa táctico en vivo (24h).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHistoryMap((v) => !v)}
+                className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] text-xs font-semibold rounded-md border transition-colors cursor-pointer shrink-0 ${
+                  showHistoryMap
+                    ? 'bg-sky-600/20 border-sky-400/60 text-sky-100 hover:bg-sky-600/30'
+                    : 'bg-[#0B1117] border-slate-700 text-slate-200 hover:border-sky-400/50'
+                }`}
+              >
+                <MapIcon className="w-4 h-4 text-sky-400" />
+                {showHistoryMap ? 'Ocultar Mapa Histórico' : 'Mostrar Mapa Histórico'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+              {/* Granularity Mode Switcher */}
+              <div className="md:col-span-4 flex items-center gap-1 bg-[#0B1117] border border-slate-800 rounded-md p-1">
+                {(
+                  [
+                    { id: 'semana', label: 'Por Semana' },
+                    { id: 'mes', label: 'Por Mes' },
+                    { id: 'todo', label: 'Todo' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setHistoryMode(mode.id)}
+                    className={`flex-1 py-2 min-h-[38px] text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                      historyMode === mode.id
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Period Picker (Week / Month) */}
+              {historyMode === 'semana' && (
+                <div className="md:col-span-4 relative">
+                  <Calendar className="w-4 h-4 text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    value={selectedWeekKey}
+                    onChange={(e) => setSelectedWeekKey(e.target.value)}
+                    aria-label="Seleccionar semana"
+                    className="w-full min-h-[44px] bg-[#0B1117] border border-slate-700 rounded-md pl-9 pr-3 py-2 text-xs font-medium text-slate-100 focus:outline-none focus:border-sky-400"
+                  >
+                    {weekOptions.map((w) => (
+                      <option key={w.key} value={w.key}>
+                        {w.label} — {w.count} nov.
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {historyMode === 'mes' && (
+                <div className="md:col-span-4 relative">
+                  <Calendar className="w-4 h-4 text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    value={selectedMonthKey}
+                    onChange={(e) => setSelectedMonthKey(e.target.value)}
+                    aria-label="Seleccionar mes"
+                    className="w-full min-h-[44px] bg-[#0B1117] border border-slate-700 rounded-md pl-9 pr-3 py-2 text-xs font-medium text-slate-100 focus:outline-none focus:border-sky-400"
+                  >
+                    {monthOptions.map((m) => (
+                      <option key={m.key} value={m.key}>
+                        {m.label} — {m.count} nov.
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {historyMode === 'todo' && (
+                <div className="md:col-span-4 flex items-center gap-2 px-3 min-h-[44px] bg-[#0B1117] border border-slate-800 rounded-md text-xs text-slate-300">
+                  <Calendar className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span>
+                    Archivo completo ({incidents.length} novedades registradas)
+                  </span>
+                </div>
+              )}
+
+              {/* Search */}
+              <div className="md:col-span-4 relative">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder="Buscar por delito, sector, municipio..."
+                  className="w-full min-h-[44px] bg-[#0B1117] border border-slate-700 rounded-md pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+                />
+                {historySearch && (
+                  <button
+                    type="button"
+                    onClick={() => setHistorySearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
+                    aria-label="Limpiar búsqueda"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Secondary Filters: Category + Municipality */}
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={historyCategory}
+                onChange={(e) =>
+                  setHistoryCategory(e.target.value as 'all' | IncidentCategoryGroup)
+                }
+                aria-label="Filtrar por categoría"
+                className="min-h-[40px] bg-[#0B1117] border border-slate-800 rounded-md px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-400"
+              >
+                <option value="all">Todas las categorías</option>
+                <option value="orden_publico">Protestas / Orden Público</option>
+                <option value="vial">Seguridad Vial</option>
+                <option value="violento">Homicidios / Delitos Graves</option>
+                <option value="seguridad">Seguridad Ciudadana</option>
+                <option value="ambiental">Delitos Ambientales</option>
+              </select>
+
+              <select
+                value={historyMunicipality}
+                onChange={(e) => setHistoryMunicipality(e.target.value)}
+                aria-label="Filtrar por municipio"
+                className="min-h-[40px] bg-[#0B1117] border border-slate-800 rounded-md px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-400"
+              >
+                <option value="all">Todos los municipios</option>
+                {TRUJILLO_MUNICIPALITIES.map((mun) => (
+                  <option key={mun} value={mun}>
+                    {mun}
+                  </option>
+                ))}
+              </select>
+
+              {(historyCategory !== 'all' || historyMunicipality !== 'all' || historySearch) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryCategory('all');
+                    setHistoryMunicipality('all');
+                    setHistorySearch('');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[40px] text-xs font-medium text-slate-300 hover:text-white bg-[#192332] rounded-md cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Limpiar filtros
+                </button>
+              )}
+
+              <span className="ml-auto font-mono-tabular text-xs text-slate-400">
+                Período: <strong className="text-slate-200">{activePeriodLabel}</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* 4-Card Period KPI Summary */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-[#111822] border border-slate-800 rounded-md p-4">
+              <div className="text-xs text-slate-400 font-medium">Novedades del Período</div>
+              <div className="font-mono-tabular text-2xl font-bold text-white mt-1">
+                {historySummary.total}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {historySummary.live24hCount} en las últimas 24h ·{' '}
+                {Math.max(0, historySummary.total - historySummary.live24hCount)} archivadas
+              </div>
+            </div>
+
+            <div className="bg-[#111822] border border-slate-800 rounded-md p-4">
+              <div className="text-xs text-amber-300 font-medium">Aprehendidos / Detenidos</div>
+              <div className="font-mono-tabular text-2xl font-bold text-amber-400 mt-1">
+                {historySummary.detenidos}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                Reportados en el período filtrado
+              </div>
+            </div>
+
+            <div className="bg-[#111822] border border-slate-800 rounded-md p-4">
+              <div className="text-xs text-red-300 font-medium">Fallecidos / Lesionados</div>
+              <div className="font-mono-tabular text-2xl font-bold text-red-400 mt-1">
+                {historySummary.fallecidos}{' '}
+                <span className="text-base text-slate-400 font-normal">/</span>{' '}
+                <span className="text-orange-300">{historySummary.lesionados}</span>
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {historySummary.fallecidos} fall. · {historySummary.lesionados} lesionados
+              </div>
+            </div>
+
+            <div className="bg-[#111822] border border-slate-800 rounded-md p-4">
+              <div className="text-xs text-sky-300 font-medium">Mayor Incidencia</div>
+              <div className="text-base font-bold text-white mt-1 truncate">
+                {historySummary.topMunicipality ? historySummary.topMunicipality[0] : 'Sin registros'}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5 font-mono-tabular">
+                {historySummary.topMunicipality
+                  ? `${historySummary.topMunicipality[1]} ocurrencias · ${historySummary.municipiosCount} mun. activos`
+                  : '0 municipios con novedad'}
+              </div>
+            </div>
+          </div>
+
+          {/* Temporal Breakdown + Top Types */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-6 bg-[#111822] border border-slate-800 rounded-md p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-white">
+                  {historyMode === 'semana'
+                    ? 'Distribución por Día de la Semana'
+                    : historyMode === 'mes'
+                      ? 'Desglose por Semanas del Mes'
+                      : 'Ocurrencias por Mes'}
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  {historyMode === 'semana' ? 'Lun – Dom' : 'Toque una barra para abrir'}
+                </span>
+              </div>
+              {historyBreakdown.length === 0 || historySummary.total === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No hay ocurrencias registradas para este período.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {historyBreakdown.map((item) => {
+                    const maxCount = Math.max(1, ...historyBreakdown.map((r) => r.count));
+                    const widthPct = Math.round((item.count / maxCount) * 100);
+                    const interactive = item.drillMode !== null;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        disabled={!interactive}
+                        onClick={() => {
+                          if (item.drillMode === 'semana') {
+                            setSelectedWeekKey(item.key);
+                            setHistoryMode('semana');
+                          } else if (item.drillMode === 'mes') {
+                            setSelectedMonthKey(item.key);
+                            setHistoryMode('mes');
+                          }
+                        }}
+                        className={`w-full text-left space-y-1 rounded px-1.5 py-1 transition-colors ${
+                          interactive ? 'hover:bg-[#192332] cursor-pointer' : 'cursor-default'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="text-slate-200 font-medium truncate">
+                            {item.label}
+                            {item.sublabel && (
+                              <span className="text-slate-400 font-normal ml-1.5">
+                                ({item.sublabel})
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-mono-tabular text-sky-300 font-semibold shrink-0">
+                            {item.count}
+                          </span>
+                        </div>
+                        <div className="h-2 bg-[#0B1117] rounded overflow-hidden">
+                          <div
+                            className="h-full bg-sky-500 transition-all"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-6 bg-[#111822] border border-slate-800 rounded-md p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-white">
+                  Delitos y Ocurrencias Predominantes
+                </h3>
+                <span className="font-mono-tabular text-xs text-slate-400">
+                  {historySummary.total} registros
+                </span>
+              </div>
+              {historySummary.topTypes.length === 0 ? (
+                <p className="text-xs text-slate-500">Sin tipologías registradas en este período.</p>
+              ) : (
+                <div className="space-y-2">
+                  {historySummary.topTypes.map(([tipo, count]) => {
+                    const pct = Math.round((count / Math.max(1, historySummary.total)) * 100);
+                    const cat = getIncidentCategory(tipo);
+                    const barColor =
+                      cat === 'orden_publico'
+                        ? 'bg-fuchsia-500'
+                        : cat === 'vial'
+                          ? 'bg-sky-500'
+                          : cat === 'violento'
+                            ? 'bg-red-600'
+                            : cat === 'ambiental'
+                              ? 'bg-lime-500'
+                              : 'bg-amber-500';
+                    return (
+                      <div key={tipo} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="text-slate-200 font-medium truncate">
+                            {INCIDENT_TYPE_LABELS[tipo]}
+                          </span>
+                          <span className="font-mono-tabular text-slate-400 shrink-0">
+                            {count} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-[#0B1117] rounded overflow-hidden">
+                          <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Dedicated Interactive Historical Map */}
+          {showHistoryMap && (
+            <div
+              ref={historyMapContainerRef}
+              className="bg-[#111822] border border-slate-800 rounded-md overflow-hidden"
+            >
+              <div className="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-[#0E1520]">
+                <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                  <MapIcon className="w-4 h-4 text-sky-400" />
+                  <span>Mapa Histórico — {activePeriodLabel}</span>
+                </div>
+                <span className="font-mono-tabular text-xs text-slate-400">
+                  {filteredHistoricalIncidents.length} ocurrencias proyectadas
+                </span>
+              </div>
+              <div className="h-[360px] sm:h-[440px] w-full relative">
+                <TacticalMap
+                  commissions={[]}
+                  incidents={filteredHistoricalIncidents}
+                  allIncidentsForHeatmap={filteredHistoricalIncidents}
+                  patrolPoints={[]}
+                  liveLocations={[]}
+                  gangZones={gangZones}
+                  friendlyForces={friendlyForces}
+                  zoneUnits={zoneUnits}
+                  currentUserUid={currentUserUid}
+                  myLiveGpsActive={false}
+                  selectedCommissionId={null}
+                  patrolRadiusKm={2}
+                  canOperate={false}
+                  onChangePatrolRadiusKm={() => {}}
+                  focusTarget={historyMapFocus}
+                  mapMode="inspect"
+                  layers={historyMapLayers}
+                  onToggleLayer={(key) =>
+                    setHistoryMapLayers((prev) => ({ ...prev, [key]: !prev[key] }))
+                  }
+                  onResetLayers={() => setHistoryMapLayers({ ...DEFAULT_HISTORY_LAYERS })}
+                  onSelectCommission={() => {}}
+                  onMapModeChange={() => {}}
+                  onToggleMyLiveGps={() => {}}
+                  onMapClickForIncident={() => {}}
+                  onMapClickForPatrol={() => {}}
+                  onMapClickForRelocate={() => {}}
+                  onEditIncident={canOperate ? onEditIncident : undefined}
+                  onStartRelocateIncident={canOperate ? onRelocateIncident : undefined}
+                  isCommandAdmin={isCommandAdmin}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Historical Occurrences Table */}
+          <div className="bg-[#111822] border border-slate-800 rounded-md overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400">
+                  <th className="py-3 px-4 font-semibold whitespace-nowrap">Fecha / Hora</th>
+                  <th className="py-3 px-4 font-semibold">Novedad / Detalle</th>
+                  <th className="py-3 px-4 font-semibold">Municipio / Sector</th>
+                  <th className="py-3 px-4 font-semibold">Coordenadas</th>
+                  <th className="py-3 px-4 font-semibold">Estado</th>
+                  <th className="py-3 px-4 font-semibold text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {filteredHistoricalIncidents.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      No se encontraron novedades para {activePeriodLabel} con los filtros actuales.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredHistoricalIncidents.map((inc) => {
+                    const cat = getIncidentCategory(inc.tipo);
+                    const tsMs = getIncidentTimestampMs(inc);
+                    const isLive24h = tsMs >= nowTick - LIVE_INCIDENT_WINDOW_MS;
+                    const canModifyRow =
+                      isCommandAdmin ||
+                      (canOperate &&
+                        inc.estado !== 'cerrada' &&
+                        (canEditAll || inc.ownerId === currentUserUid));
+                    return (
+                      <tr key={inc.id} className="hover:bg-[#161F2C]/70 transition-colors">
+                        <td className="py-3 px-4 whitespace-nowrap align-top">
+                          <div className="font-mono-tabular text-slate-200 font-semibold">
+                            {formatIncidentDateTime(inc)}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
+                            <span>{formatIncidentRelativeAge(tsMs, nowTick)}</span>
+                            {isLive24h && (
+                              <span className="text-amber-300 font-semibold">· En vivo 24h</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 max-w-md align-top">
+                          <div className="flex items-start gap-2.5">
+                            {inc.fotoDataUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightbox({
+                                    src: inc.fotoDataUrl || '',
+                                    title: inc.titulo,
+                                    coords: inc.fotoCoordenadas || formatCoords(inc.lat, inc.lng),
+                                  })
+                                }
+                                className="shrink-0 cursor-pointer group"
+                                title="Ver evidencia fotográfica"
+                              >
+                                <img
+                                  src={inc.fotoDataUrl}
+                                  alt={inc.titulo}
+                                  className="w-14 h-11 object-cover rounded border border-slate-700 group-hover:border-sky-400"
+                                />
+                              </button>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-semibold text-white">{inc.titulo}</div>
+                              <div
+                                className={`text-[11px] mt-0.5 ${
+                                  cat === 'orden_publico'
+                                    ? 'text-fuchsia-300'
+                                    : cat === 'vial'
+                                      ? 'text-sky-300'
+                                      : cat === 'violento'
+                                        ? 'text-red-300'
+                                        : cat === 'ambiental'
+                                          ? 'text-lime-300'
+                                          : 'text-amber-300'
+                                }`}
+                              >
+                                {INCIDENT_TYPE_LABELS[inc.tipo]} ·{' '}
+                                {INCIDENT_SEVERITY_LABELS[inc.severidad]}
+                              </div>
+                              {inc.descripcion && (
+                                <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">
+                                  {inc.descripcion}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 align-top">
+                          <div className="text-slate-200 font-medium">{inc.municipio}</div>
+                          {inc.sector && (
+                            <div className="text-[11px] text-slate-400">{inc.sector}</div>
+                          )}
+                          {inc.cuadrantePaz && (
+                            <div className="text-[11px] text-indigo-300 font-mono-tabular mt-0.5">
+                              {inc.cuadrantePaz}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono-tabular text-[11px] text-slate-300 whitespace-nowrap align-top">
+                          {formatCoords(inc.lat, inc.lng)}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap align-top">
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              inc.estado === 'cerrada'
+                                ? 'text-emerald-400'
+                                : inc.estado === 'en_atencion'
+                                  ? 'text-amber-300'
+                                  : 'text-red-300'
+                            }`}
+                          >
+                            {INCIDENT_STATUS_LABELS[inc.estado]}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap align-top">
+                          <div className="inline-flex items-center gap-1.5">
+                            {onOpenPublicOrderReport && isPublicOrderIncidentType(inc.tipo) && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenPublicOrderReport(inc)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#1D74B8] hover:bg-[#2388D6] text-white rounded cursor-pointer font-semibold"
+                                title="Enviar reporte oficial por Telegram"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                Telegram
+                              </button>
+                            )}
+                            {canModifyRow && onEditIncident && (
+                              <button
+                                type="button"
+                                onClick={() => onEditIncident(inc)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-600/90 hover:bg-amber-500 text-white rounded cursor-pointer font-semibold"
+                                title="Modificar novedad"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                Editar
+                              </button>
+                            )}
+                            {canModifyRow && onRelocateIncident && (
+                              <button
+                                type="button"
+                                onClick={() => onRelocateIncident(inc)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-700/90 hover:bg-indigo-600 text-white rounded cursor-pointer font-semibold"
+                                title="Reubicar coordenadas en el mapa"
+                              >
+                                <Crosshair className="w-3.5 h-3.5" />
+                                Reubicar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleLocateInHistoryMap(inc)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-sky-700/80 hover:bg-sky-600 text-white rounded cursor-pointer font-semibold"
+                              title="Ubicar en el Mapa Histórico"
+                            >
+                              <MapPin className="w-3.5 h-3.5" />
+                              Ver Mapa
+                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteIncident(inc)}
+                                className="p-1.5 text-slate-500 hover:text-red-400 bg-[#192332] rounded cursor-pointer"
+                                title="Eliminar novedad"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {section === 'cuadrantes' && (

@@ -141,7 +141,10 @@ import {
   type MapLayerVisibility,
   type TacticalMapMode,
 } from './components/TacticalMap';
-import type { HeatmapTimeRange } from './components/IncidentHeatmapOverlay';
+import {
+  getIncidentTimestampMs,
+  type HeatmapTimeRange,
+} from './components/IncidentHeatmapOverlay';
 import { CommissionDetailDrawer } from './components/CommissionDetailDrawer';
 import {
   CommissionFormModal,
@@ -163,7 +166,7 @@ import {
   type FinalizeCommissionPayload,
 } from './components/FinalizeCommissionModal';
 import { CommissionsView } from './components/CommissionsView';
-import { CrimeMapView } from './components/CrimeMapView';
+import { CrimeMapView, type CrimeViewSection } from './components/CrimeMapView';
 import { IntelligenceView } from './components/IntelligenceView';
 import { ZoneUnitsView } from './components/ZoneUnitsView';
 import {
@@ -474,7 +477,32 @@ export default function App() {
       setLayers({ ...DEFAULT_MAP_LAYERS });
     }
   }, [user?.uid, DEFAULT_MAP_LAYERS]);
-  const [mainHeatmapRange, setMainHeatmapRange] = useState<HeatmapTimeRange>('all');
+  const [mainHeatmapRange, setMainHeatmapRange] = useState<HeatmapTimeRange>('24h');
+  const [crimeSectionRequest, setCrimeSectionRequest] = useState<{
+    section: CrimeViewSection;
+    seq: number;
+  } | null>(null);
+  const [liveClockMs, setLiveClockMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setLiveClockMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Only incidents from the last 24 hours are reflected on the live tactical map
+  const liveIncidents24h = useMemo(() => {
+    const cutoff = liveClockMs - 24 * 60 * 60 * 1000;
+    return incidents.filter((inc) => getIncidentTimestampMs(inc) >= cutoff);
+  }, [incidents, liveClockMs]);
+
+  const archivedIncidentsCount = Math.max(0, incidents.length - liveIncidents24h.length);
+
+  const handleOpenIncidentHistory = useCallback(() => {
+    setActiveTab('criminalidad');
+    setCrimeSectionRequest({ section: 'historico', seq: Date.now() });
+  }, []);
 
   // Modals state
   const [commissionModal, setCommissionModal] = useState<{
@@ -4943,7 +4971,11 @@ export default function App() {
             >
               <TacticalMap
                 commissions={filteredMapCommissions}
-                incidents={incidents}
+                incidents={liveIncidents24h}
+                allIncidentsForHeatmap={incidents}
+                liveIncidentsWindowHours={24}
+                archivedIncidentsCount={archivedIncidentsCount}
+                onOpenIncidentHistory={handleOpenIncidentHistory}
                 patrolPoints={patrolPoints}
                 liveLocations={liveLocations}
                 gangZones={gangZones}
@@ -5289,6 +5321,7 @@ export default function App() {
                 canEditAll={canEditCatalogs}
                 isCommandAdmin={isCommandAdmin}
                 canDelete={canDeleteRecords}
+                requestedSection={crimeSectionRequest}
                 onOpenHeatmapInMainMap={(timeRange) => {
                   setMainHeatmapRange(timeRange);
                   setLayers((prev) => ({ ...prev, heatmap: true }));

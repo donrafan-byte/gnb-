@@ -15,6 +15,7 @@ import {
   Car,
   Check,
   ClipboardCheck,
+  Clock,
   Crosshair,
   Edit3,
   Flame,
@@ -200,6 +201,10 @@ interface TacticalMapProps {
   activeOvsReport?: OvsWeeklyReport | null;
   ovsMetric?: OvsMetricFilterKey;
   onChangeOvsMetric?: (metric: OvsMetricFilterKey) => void;
+  allIncidentsForHeatmap?: Incident[];
+  liveIncidentsWindowHours?: number;
+  archivedIncidentsCount?: number;
+  onOpenIncidentHistory?: () => void;
 }
 
 const DEFAULT_CENTER = { lat: 9.385, lng: -70.64 };
@@ -709,6 +714,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   activeOvsReport = null,
   ovsMetric = 'total',
   onChangeOvsMetric,
+  allIncidentsForHeatmap,
+  liveIncidentsWindowHours,
+  archivedIncidentsCount = 0,
+  onOpenIncidentHistory,
 }) => {
   const [mapTypeId, setMapTypeId] = useState<TacticalBaseMapStyle>('hybrid');
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
@@ -810,12 +819,18 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const heatmapIncidents = useMemo(
     () =>
       filterIncidentsForHeatmap(
-        incidents,
+        allIncidentsForHeatmap ?? incidents,
         activeHeatmapRange,
         heatmapCategoryFilter,
         heatmapTimelineCutoffMs
       ),
-    [incidents, activeHeatmapRange, heatmapCategoryFilter, heatmapTimelineCutoffMs]
+    [
+      allIncidentsForHeatmap,
+      incidents,
+      activeHeatmapRange,
+      heatmapCategoryFilter,
+      heatmapTimelineCutoffMs,
+    ]
   );
 
   const commissionDeviations = useMemo(() => {
@@ -1233,7 +1248,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 { key: 'sectorGeofence', label: 'Geocerca' },
                 { key: 'liveUsers', label: 'GPS Vivo' },
                 { key: 'patrolPoints', label: 'Patrullaje' },
-                { key: 'incidents', label: 'Novedades' },
+                {
+                  key: 'incidents',
+                  label: liveIncidentsWindowHours
+                    ? `Novedades ${liveIncidentsWindowHours}h (${incidents.length})`
+                    : 'Novedades',
+                },
                 { key: 'heatmap', label: 'Mapa de Calor' },
                 { key: 'crimeZones', label: 'Criminalidad' },
                 { key: 'gangZones', label: 'Bandas' },
@@ -3059,6 +3079,32 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           />
         </LeafletMapContainer>
 
+        {/* Live 24h Incidents Window Indicator + Jump to Historical Archive */}
+        {liveIncidentsWindowHours &&
+          layers.incidents &&
+          !searchPanelOpen &&
+          !(layers.sectorGeofence && deviatedCommissions.length > 0) && (
+            <div className="absolute top-3 left-3 z-[445] max-w-[82%] sm:max-w-md bg-[#0B1117]/92 backdrop-blur-md border border-amber-500/45 rounded-xl px-3 py-1.5 text-[11px] text-slate-200 shadow-lg pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
+                <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                Novedades en vivo ({liveIncidentsWindowHours}h):{' '}
+                <span className="font-mono-tabular text-white">{incidents.length}</span>
+              </span>
+              {onOpenIncidentHistory && (
+                <>
+                  <span aria-hidden="true" className="text-slate-600">·</span>
+                  <button
+                    type="button"
+                    onClick={onOpenIncidentHistory}
+                    className="text-emerald-300 hover:text-emerald-200 font-semibold underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                  >
+                    Ver Histórico{archivedIncidentsCount > 0 ? ` (+${archivedIncidentsCount})` : ''}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
         {/* Floating Visual Alert Card for Sector Deviation (> patrolRadiusKm) */}
         {layers.sectorGeofence && deviatedCommissions.length > 0 && (
           <div className="absolute top-3 left-3 z-20 max-w-sm bg-[#1A1008]/95 backdrop-blur-sm border border-orange-500/80 rounded-md shadow-2xl overflow-hidden pointer-events-auto">
@@ -3628,7 +3674,13 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   {
                     group: 'Novedades y Aliados',
                     items: [
-                      { key: 'incidents', label: 'Novedades', accent: 'bg-red-400' },
+                      {
+                        key: 'incidents',
+                        label: liveIncidentsWindowHours
+                          ? `Novedades ${liveIncidentsWindowHours}h (${incidents.length})`
+                          : 'Novedades',
+                        accent: 'bg-red-400',
+                      },
                       { key: 'gangZones', label: 'Zonas Bandas', accent: 'bg-red-500' },
                       { key: 'friendlyForces', label: 'Organismos Aliados', accent: 'bg-sky-300' },
                     ],

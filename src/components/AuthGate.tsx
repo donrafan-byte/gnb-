@@ -124,21 +124,48 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#0B1117] text-[#F1F5F9] flex items-center justify-center p-4 sm:p-6">
-      <div className="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 border border-slate-800 rounded-lg overflow-hidden bg-[#111822]">
-        <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800">
-          <div className="space-y-4">
+    <div className="min-h-[100dvh] bg-[#0B1117] text-[#F1F5F9] flex items-center justify-center p-3.5 sm:p-6 relative overflow-hidden">
+      {/* Subtle atmospheric emerald horizon glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[520px] h-[260px] rounded-full bg-emerald-600/12 blur-3xl"
+      />
+
+      <div className="relative max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 border border-slate-800/90 rounded-2xl overflow-hidden bg-[#111822] shadow-2xl shadow-black/60">
+        {/* Mobile Compact Brand Banner (visible only on mobile so CTA stays above the fold) */}
+        <div className="lg:hidden px-5 pt-6 pb-4 bg-gradient-to-b from-[#131E2C] to-[#0E151E] border-b border-slate-800/80 flex items-center gap-3.5">
+          <img
+            src="/assets/escudo-czgnb23.png"
+            alt="Escudo Comando de Zona Nro. 23 GNB Trujillo"
+            className="w-14 h-14 object-contain shrink-0 drop-shadow"
+          />
+          <div className="min-w-0">
+            <p className="text-[11px] font-mono-tabular text-emerald-400 tracking-wide">
+              GNB · Estado Trujillo
+            </p>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white leading-tight">
+              Sala Situacional CZGNB-23
+            </h1>
+            <p className="text-xs text-slate-400 mt-0.5">
+              D-231 · DCR 23-1 · DESUR-23
+            </p>
+          </div>
+        </div>
+
+        {/* Desktop Left Institutional Overview (moves below login CTA on phones) */}
+        <div className="order-2 lg:order-1 lg:col-span-7 p-5 sm:p-8 lg:p-10 flex flex-col justify-between border-t lg:border-t-0 lg:border-r border-slate-800/80">
+          <div className="hidden lg:block space-y-4">
             <div className="flex items-center gap-3.5">
               <img
                 src="/assets/escudo-czgnb23.png"
                 alt="Escudo Comando de Zona Nro. 23 GNB Trujillo"
-                className="w-16 h-16 sm:w-20 sm:h-20 object-contain shrink-0 drop-shadow"
+                className="w-20 h-20 object-contain shrink-0 drop-shadow"
               />
               <div>
-                <p className="text-xs font-mono-tabular text-emerald-400 tracking-wider">
-                  COMANDO DE ZONA NRO. 23 GNB · ESTADO TRUJILLO
+                <p className="text-xs font-mono-tabular text-emerald-400 tracking-wide">
+                  Comando de Zona Nro. 23 GNB · Estado Trujillo
                 </p>
-                <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white leading-[1.05] mt-1">
+                <h1 className="font-display text-4xl font-bold tracking-tight text-white leading-[1.05] mt-1">
                   Sala Situacional y Control Operativo CZGNB-23
                 </h1>
               </div>
@@ -150,13 +177,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
             </p>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-slate-800/90 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
+          <div className="lg:mt-8 lg:pt-6 lg:border-t lg:border-slate-800/90 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-slate-100 font-semibold">
                 <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
                 3 Destacamentos
               </div>
-              <p className="text-slate-400">
+              <p className="text-slate-400 leading-relaxed">
                 Despliegue orgánico completo: D-231 (Trujillo), DCR 23-1 (La Ceiba) y DESUR-23 (Valera).
               </p>
             </div>
@@ -165,7 +192,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
                 <Anchor className="w-4 h-4 text-sky-400 shrink-0" />
                 Tierra, Sierra y Lago
               </div>
-              <p className="text-slate-400">
+              <p className="text-slate-400 leading-relaxed">
                 Cobertura de los 20 municipios, Cuadrantes de Paz, troncales viales y eje lacustre.
               </p>
             </div>
@@ -174,28 +201,29 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
                 <Radio className="w-4 h-4 text-amber-400 shrink-0" />
                 Apoyo e Inteligencia
               </div>
-              <p className="text-slate-400">
+              <p className="text-slate-400 leading-relaxed">
                 Alertas SOS, GEDOs compartidos y enlace directo con PNB, CICPC, CONAS y CPET.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-5 p-6 sm:p-8 lg:p-10 flex flex-col justify-center bg-[#0E151E] space-y-5">
+        {/* Sign-In Card (immediately visible above the fold on mobile!) */}
+        <div className="order-1 lg:order-2 lg:col-span-5 p-5 sm:p-8 lg:p-10 flex flex-col justify-center bg-[#0E151E] space-y-5">
           <div className="space-y-2">
-            <div className="w-11 h-11 rounded-md bg-emerald-600/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <div className="hidden lg:flex w-11 h-11 rounded-xl bg-emerald-600/15 border border-emerald-500/30 items-center justify-center text-emerald-400">
               <Shield className="w-6 h-6" />
             </div>
             <h2 className="font-display text-2xl font-bold text-white">
               Acceso de Puesto de Comando
             </h2>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Inicia sesión con tu cuenta autorizada de Google para sincronizar unidades del CZGNB-23, comisiones, mapa de criminalidad y alertas de apoyo en la base de datos segura.
+              Inicia sesión con tu cuenta autorizada de Google para sincronizar comisiones, mapa táctico y alertas en tiempo real.
             </p>
           </div>
 
           {env.isInApp && (
-            <div className="p-3 rounded-md bg-amber-950/60 border border-amber-500/40 text-xs text-amber-100 space-y-2">
+            <div className="p-3.5 rounded-xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-100 space-y-2">
               <div className="flex items-center gap-1.5 font-semibold text-amber-300">
                 <Compass className="w-4 h-4 shrink-0" />
                 Abrir en Safari (iPhone)
@@ -206,7 +234,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
               <button
                 type="button"
                 onClick={handleCopyForSafari}
-                className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white rounded-md cursor-pointer"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white rounded-xl transition-transform cursor-pointer"
               >
                 {copiedUrl ? (
                   <>
@@ -224,13 +252,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
           )}
 
           {idleSignedOut && !error && (
-            <div className="p-3 rounded-md bg-amber-950/60 border border-amber-500/45 text-xs text-amber-100 leading-relaxed">
-              <strong className="text-amber-300">Sesión cerrada por seguridad:</strong> Tu sesión se cerró automáticamente tras 30 minutos de inactividad para proteger la consola operativa. Vuelve a iniciar sesión para continuar.
+            <div className="p-3.5 rounded-xl bg-amber-950/60 border border-amber-500/45 text-xs text-amber-100 leading-relaxed">
+              <strong className="text-amber-300">Sesión cerrada por seguridad:</strong> Tu sesión se cerró automáticamente tras 30 minutos de inactividad. Vuelve a iniciar sesión para continuar.
             </div>
           )}
 
           {error && (
-            <div className="p-3 rounded-md bg-red-950/60 border border-red-500/40 text-xs text-red-200">
+            <div className="p-3.5 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200">
               {error}
             </div>
           )}
@@ -240,7 +268,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
               type="button"
               disabled={loading}
               onClick={() => void handleSignIn()}
-              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-3 text-sm font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white transition-colors cursor-pointer"
+              className="w-full min-h-[50px] inline-flex items-center justify-center gap-2.5 px-4 py-3 text-sm font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] disabled:opacity-60 text-white shadow-lg shadow-emerald-950/50 transition-all cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
               {loading ? 'Verificando credenciales...' : 'Ingresar con Google'}
@@ -251,7 +279,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
                 type="button"
                 disabled={loading}
                 onClick={() => void handleRedirectSignIn()}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-md bg-[#192332] hover:bg-[#243247] border border-slate-700 text-slate-200 transition-colors cursor-pointer"
+                className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#192332] hover:bg-[#243247] active:scale-[0.98] border border-slate-700 text-slate-200 transition-all cursor-pointer"
               >
                 <Compass className="w-4 h-4 text-sky-400" />
                 Acceso directo Safari (si no abre ventana)
@@ -262,7 +290,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ idleSignedOut = false }) => 
           </div>
 
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            Al ingresar, tus registros de comisiones, seriales de armamento y teléfonos de jefes de comisión permanecen aislados y protegidos bajo tu sesión verificada.
+            Tus registros de comisiones, armamento y novedades permanecen protegidos bajo tu sesión institucional verificada.
           </p>
         </div>
       </div>

@@ -31,6 +31,7 @@ import {
   FileText,
   Flame,
   HelpCircle,
+  LayoutGrid,
   LogOut,
   MapPin,
   Maximize2,
@@ -46,6 +47,7 @@ import {
   Truck,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   auth,
@@ -342,6 +344,7 @@ export default function App() {
 
   const [mapMode, setMapMode] = useState<TacticalMapMode>('inspect');
   const [mobileHeaderMenuOpen, setMobileHeaderMenuOpen] = useState(false);
+  const [mobileMoreSheetOpen, setMobileMoreSheetOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'windowed' | 'fullscreen'>('windowed');
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const isFullscreen = viewMode === 'fullscreen' || isNativeFullscreen;
@@ -443,21 +446,34 @@ export default function App() {
       return 5;
     }
   });
-  const [layers, setLayers] = useState<MapLayerVisibility>({
-    boundaries: true,
-    ovsChoropleth: false,
-    commissions: true,
-    zoneUnits: true,
-    sectorGeofence: true,
-    cuadrantesPaz: true,
-    incidents: true,
-    heatmap: false,
-    patrolPoints: true,
-    liveUsers: true,
-    crimeZones: true,
-    gangZones: true,
-    friendlyForces: true,
-  });
+  const DEFAULT_MAP_LAYERS = useMemo<MapLayerVisibility>(
+    () => ({
+      boundaries: true,
+      ovsChoropleth: false,
+      commissions: false,
+      zoneUnits: false,
+      sectorGeofence: false,
+      cuadrantesPaz: false,
+      incidents: false,
+      heatmap: false,
+      patrolPoints: false,
+      liveUsers: false,
+      crimeZones: false,
+      gangZones: false,
+      friendlyForces: false,
+    }),
+    []
+  );
+  const [layers, setLayers] = useState<MapLayerVisibility>(() => ({
+    ...DEFAULT_MAP_LAYERS,
+  }));
+
+  // Reset map layers whenever a user signs in so the map opens clean with only the Trujillo state boundary
+  useEffect(() => {
+    if (user?.uid) {
+      setLayers({ ...DEFAULT_MAP_LAYERS });
+    }
+  }, [user?.uid, DEFAULT_MAP_LAYERS]);
   const [mainHeatmapRange, setMainHeatmapRange] = useState<HeatmapTimeRange>('all');
 
   // Modals state
@@ -2440,6 +2456,7 @@ export default function App() {
           severidad: 'normal',
         });
         setSelectedCommissionId(id);
+        setLayers((prev) => ({ ...prev, commissions: true }));
         setFocusTarget({ lat: startCoords.lat, lng: startCoords.lng, zoom: 13, seq: Date.now() });
         showNotice(`Comisión ${payload.codigo} desplegada en el mapa.`);
       } catch (err) {
@@ -3023,6 +3040,7 @@ export default function App() {
         severidad: 'normal',
       });
       setMapMode('inspect');
+      setLayers((prev) => ({ ...prev, patrolPoints: true }));
       setFocusTarget({ lat: payload.lat, lng: payload.lng, zoom: 14, seq: Date.now() });
       showNotice(
         `Punto patrullado "${payload.titulo}"${payload.cuadrantePaz ? ` (${payload.cuadrantePaz})` : ''} registrado en el mapa.`
@@ -4061,7 +4079,7 @@ export default function App() {
       <header
         className={`${
           isExpandedFallback ? 'hidden' : 'flex'
-        } h-13 md:h-14 bg-[#0E151E] border-b border-slate-800 px-2.5 sm:px-3.5 md:px-5 items-center justify-between gap-2 md:gap-6 shrink-0 z-30 relative`}
+        } h-13 md:h-14 bg-[#0C131C]/95 backdrop-blur-md border-b border-slate-800/85 px-2.5 sm:px-3.5 md:px-5 items-center justify-between gap-2 md:gap-6 shrink-0 z-30 relative`}
       >
         <button
           type="button"
@@ -4069,7 +4087,7 @@ export default function App() {
             setActiveTab('mapa');
             setMobileMapPane('mapa');
           }}
-          className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer text-left"
+          className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer text-left active:opacity-85 transition-opacity"
         >
           <img
             src="/assets/escudo-czgnb23.png"
@@ -4077,12 +4095,13 @@ export default function App() {
             className="w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 object-contain shrink-0 drop-shadow"
           />
           <div className="leading-tight">
-            <span className="block font-display text-sm sm:text-base md:text-lg font-bold tracking-wide text-white">
-              <span className="sm:hidden">CZ-23</span>
+            <span className="block font-display text-base md:text-lg font-bold tracking-wide text-white">
+              <span className="sm:hidden">CZGNB-23</span>
               <span className="hidden sm:inline">CZGNB-23 Trujillo</span>
             </span>
-            <span className="hidden sm:block text-[10px] font-medium text-emerald-400/90 tracking-wide">
-              Comando de Zona Nro. 23 GNB
+            <span className="block text-[10px] font-medium text-emerald-400/90 tracking-wide">
+              <span className="sm:hidden">Estado Trujillo</span>
+              <span className="hidden sm:inline">Comando de Zona Nro. 23 GNB</span>
             </span>
           </div>
         </button>
@@ -4243,12 +4262,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCommissionModal({ open: true, editing: null })}
-              className="inline-flex items-center gap-1 px-2.5 md:px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 md:px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Crear Nueva Comisión"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Nueva Comisión</span>
-              <span className="sm:hidden">Com.</span>
+              <span>Nueva Comisión</span>
             </button>
           )}
           {/* Mobile Overflow Menu so all secondary options remain 1 tap away without overflowing */}
@@ -4346,6 +4364,7 @@ export default function App() {
         onToggleMute={() => setAlertMuted((m) => !m)}
         onLocate={(comm) => {
           setSelectedCommissionId(comm.id);
+          setLayers((prev) => ({ ...prev, commissions: true }));
           focusOnCoords(comm.lat, comm.lng, 14);
         }}
         onResolveAlert={(comm) => {
@@ -4359,7 +4378,10 @@ export default function App() {
         activeAlerts={activePublicOrderIncidents}
         canOperate={canOperateField}
         canEditIncident={canModifyIncident}
-        onLocate={(inc) => focusOnCoords(inc.lat, inc.lng, 14)}
+        onLocate={(inc) => {
+          setLayers((prev) => ({ ...prev, incidents: true }));
+          focusOnCoords(inc.lat, inc.lng, 14);
+        }}
         onEditIncident={canOperateField ? handleStartEditIncident : undefined}
         onMarkRoadCleared={handleMarkPublicOrderCleared}
         onOpenTelegramReport={(inc) =>
@@ -4428,9 +4450,9 @@ export default function App() {
           }
           aria-hidden={activeTab !== 'mapa'}
         >
-          {/* Mobile Sub-View Switcher + Quick Phone Install CTA */}
-            <div className="lg:hidden bg-[#0E151E] border-b border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center bg-[#0B1117] border border-slate-800 rounded-md p-0.5 flex-1">
+          {/* Mobile Sub-View Switcher (compact, refined segmented control) */}
+            <div className="lg:hidden bg-[#0C131C] border-b border-slate-800/85 px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center bg-[#0B1117] border border-slate-800/90 rounded-xl p-0.5 flex-1">
                 {(
                   [
                     { id: 'mapa', label: 'Mapa' },
@@ -4442,10 +4464,10 @@ export default function App() {
                     key={pane.id}
                     type="button"
                     onClick={() => setMobileMapPane(pane.id)}
-                    className={`flex-1 min-h-[36px] text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`flex-1 min-h-[34px] text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                       mobileMapPane === pane.id
-                        ? 'bg-[#1F2D40] text-white'
-                        : 'text-slate-400'
+                        ? 'bg-[#1B2B3F] text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {pane.label}
@@ -4941,6 +4963,12 @@ export default function App() {
                 onToggleLayer={(key) =>
                   setLayers((prev) => ({ ...prev, [key]: !prev[key] }))
                 }
+                onResetLayers={() => setLayers({ ...DEFAULT_MAP_LAYERS })}
+                onOpenCreateCommission={
+                  canOperateField
+                    ? () => setCommissionModal({ open: true, editing: null })
+                    : undefined
+                }
                 onSelectCommission={(id) => {
                   setSelectedCommissionId(id);
                 }}
@@ -5217,6 +5245,7 @@ export default function App() {
                 onOpenDailyReport={() => setDailyReportOpen(true)}
                 onLocateCommission={(comm) => {
                   setSelectedCommissionId(comm.id);
+                  setLayers((prev) => ({ ...prev, commissions: true }));
                   focusOnCoords(comm.lat, comm.lng, 14);
                 }}
                 onOpenSupportModal={(comm) => setSupportModalCommission(comm)}
@@ -5312,10 +5341,16 @@ export default function App() {
                   setLayers((prev) => ({ ...prev, cuadrantesPaz: true }));
                   focusOnCoords(cuadrante.lat, cuadrante.lng, 13);
                 }}
-                onLocateIncident={(inc) => focusOnCoords(inc.lat, inc.lng, 14)}
+                onLocateIncident={(inc) => {
+                  setLayers((prev) => ({ ...prev, incidents: true }));
+                  focusOnCoords(inc.lat, inc.lng, 14);
+                }}
                 onEditIncident={canOperateField ? handleStartEditIncident : undefined}
                 onRelocateIncident={canOperateField ? handleStartRelocateIncident : undefined}
-                onLocatePatrolPoint={(pt) => focusOnCoords(pt.lat, pt.lng, 15)}
+                onLocatePatrolPoint={(pt) => {
+                  setLayers((prev) => ({ ...prev, patrolPoints: true }));
+                  focusOnCoords(pt.lat, pt.lng, 15);
+                }}
                 onOpenPublicOrderReport={(inc) =>
                   setPublicOrderReportModal({
                     incident: inc,
@@ -5363,40 +5398,265 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Thumb-Zone Navigation Bar */}
+      {/* Modern 5-Tab Mobile Bottom Thumb-Zone Navigation Dock */}
       <nav
         aria-label="Navegación principal móvil"
         className={`${
           isExpandedFallback ? 'hidden' : 'grid md:hidden'
-        } h-14 bg-[#0E151E] border-t border-slate-800 grid-cols-7 items-center shrink-0 z-30 pb-[env(safe-area-inset-bottom)]`}
+        } h-16 bg-[#0C131C]/95 backdrop-blur-md border-t border-slate-800/90 grid-cols-5 items-center shrink-0 z-30 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(0,0,0,0.4)]`}
       >
         {(
           [
             { id: 'mapa', label: 'Mapa', Icon: MapPin },
-            { id: 'comando', label: 'Cmdo', Icon: BarChart3 },
-            { id: 'unidades', label: 'CZ-23', Icon: Building2 },
-            { id: 'comisiones', label: 'Comis.', Icon: Users },
-            { id: 'verificacion', label: 'Verif.', Icon: UserCheck },
+            { id: 'comisiones', label: 'Comisiones', Icon: Users },
             { id: 'criminalidad', label: 'Delitos', Icon: Flame },
-            { id: 'inteligencia', label: 'Aliados', Icon: Shield },
+            { id: 'comando', label: 'Comando', Icon: BarChart3 },
           ] as const
         ).map(({ id, label, Icon }) => {
-          const active = activeTab === id;
+          const active = activeTab === id && !mobileMoreSheetOpen;
           return (
             <button
               key={id}
               type="button"
-              onClick={() => setActiveTab(id)}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                active ? 'text-emerald-400' : 'text-slate-400'
+              onClick={() => {
+                setMobileMoreSheetOpen(false);
+                setActiveTab(id);
+              }}
+              className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors active:scale-[0.95] cursor-pointer ${
+                active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Icon className="w-4 h-4" />
-              <span>{label}</span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 w-7 h-0.5 rounded-full bg-emerald-400"
+                />
+              )}
+              <Icon className="w-[21px] h-[21px]" />
+              <span className="truncate max-w-full px-0.5">{label}</span>
             </button>
           );
         })}
+
+        {(() => {
+          const isSecondaryActive =
+            activeTab === 'unidades' ||
+            activeTab === 'verificacion' ||
+            activeTab === 'inteligencia';
+          const active = mobileMoreSheetOpen || isSecondaryActive;
+          const secondaryLabel =
+            activeTab === 'unidades'
+              ? 'CZ-23'
+              : activeTab === 'verificacion'
+                ? 'SIIPOL'
+                : activeTab === 'inteligencia'
+                  ? 'Aliados'
+                  : 'Más';
+          return (
+            <button
+              type="button"
+              onClick={() => setMobileMoreSheetOpen((v) => !v)}
+              aria-expanded={mobileMoreSheetOpen}
+              className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors active:scale-[0.95] cursor-pointer ${
+                active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 w-7 h-0.5 rounded-full bg-emerald-400"
+                />
+              )}
+              <LayoutGrid className="w-[21px] h-[21px]" />
+              <span className="truncate max-w-full px-0.5">{secondaryLabel}</span>
+            </button>
+          );
+        })()}
       </nav>
+
+      {/* Mobile "Más" Navigation & Quick Tools Bottom Sheet */}
+      {mobileMoreSheetOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end justify-center"
+          onClick={() => setMobileMoreSheetOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-[#101824] border-t border-slate-700/80 rounded-t-3xl shadow-2xl max-h-[82dvh] flex flex-col animate-sheet-up pb-[env(safe-area-inset-bottom)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pt-3 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1.5 rounded-full bg-slate-600/80" />
+            </div>
+
+            <div className="px-5 py-2.5 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <h3 className="font-display text-xl font-bold text-white leading-tight">
+                  Menú Operativo CZGNB-23
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Módulos institucionales y accesos directos
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMoreSheetOpen(false)}
+                aria-label="Cerrar menú"
+                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 overflow-y-auto flex-1">
+              {/* Secondary Operational Modules */}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-300">Módulos Operativos</p>
+                <div className="grid grid-cols-1 gap-2">
+                  {(
+                    [
+                      {
+                        id: 'unidades',
+                        title: 'Unidades CZGNB-23',
+                        subtitle: 'Destacamentos, Compañías y Puestos / PACs',
+                        Icon: Building2,
+                        accent: 'text-emerald-400 bg-emerald-500/12 border-emerald-500/30',
+                      },
+                      {
+                        id: 'verificacion',
+                        title: 'Verificación SIIPOL',
+                        subtitle: 'Chequeo de ciudadanos, vehículos y solicitados',
+                        Icon: UserCheck,
+                        accent: 'text-sky-400 bg-sky-500/12 border-sky-500/30',
+                      },
+                      {
+                        id: 'inteligencia',
+                        title: 'Inteligencia y Organismos',
+                        subtitle: 'Zonas GEDO y directorio de fuerzas amigas',
+                        Icon: Shield,
+                        accent: 'text-amber-400 bg-amber-500/12 border-amber-500/30',
+                      },
+                    ] as const
+                  ).map(({ id, title, subtitle, Icon, accent }) => {
+                    const isCurrent = activeTab === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab(id);
+                          setMobileMoreSheetOpen(false);
+                        }}
+                        className={`min-h-[58px] px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 text-left transition-all active:scale-[0.98] cursor-pointer ${
+                          isCurrent
+                            ? 'bg-[#19283B] border-emerald-500/70 text-white'
+                            : 'bg-[#0B1117] border-slate-800/90 text-slate-200'
+                        }`}
+                      >
+                        <div
+                          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${accent}`}
+                        >
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold text-white truncate">
+                            {title}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {subtitle}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Quick Actions Grid */}
+              <div className="space-y-2 pt-2 border-t border-slate-800/90">
+                <p className="text-xs font-semibold text-slate-300">Acciones Rápidas</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {canOperateField && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMoreSheetOpen(false);
+                        setCommissionModal({ open: true, editing: null });
+                      }}
+                      className="min-h-[46px] px-3 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/50 text-emerald-100 text-xs font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-transform cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span className="truncate">Nueva Comisión</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreSheetOpen(false);
+                      setDailyReportOpen(true);
+                    }}
+                    className="min-h-[46px] px-3 py-2 rounded-xl bg-[#0B1117] border border-slate-800 text-slate-200 text-xs font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="truncate">Parte 24h</span>
+                  </button>
+
+                  <a
+                    href={`tel:${sanitizePhoneForTel(EMERGENCY_CALL_CONTACTS.siipol.phone)}`}
+                    onClick={() => setMobileMoreSheetOpen(false)}
+                    className="min-h-[46px] px-3 py-2 rounded-xl bg-[#0B1117] border border-slate-800 text-sky-200 text-xs font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-transform"
+                  >
+                    <Phone className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className="truncate">Llamar SIIPOL</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreSheetOpen(false);
+                      void handleToggleViewMode();
+                    }}
+                    className="min-h-[46px] px-3 py-2 rounded-xl bg-[#0B1117] border border-slate-800 text-slate-200 text-xs font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="w-4 h-4 text-amber-300 shrink-0" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {isFullscreen ? 'Ver en ventana' : 'Pantalla completa'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreSheetOpen(false);
+                      setSettingsModal({ open: true, initialTab: 'notificaciones' });
+                    }}
+                    className="min-h-[46px] px-3 py-2 rounded-xl bg-[#0B1117] border border-slate-800 text-slate-200 text-xs font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    <Settings className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="truncate">Perfil y Ajustes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreSheetOpen(false);
+                      setHelpModalOpen(true);
+                    }}
+                    className="min-h-[46px] px-3 py-2 rounded-xl bg-[#0B1117] border border-slate-800 text-slate-200 text-xs font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    <HelpCircle className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className="truncate">Ayuda / Manual</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating Real-Time Push Alert Toasts */}
       <LiveAlertToastStack

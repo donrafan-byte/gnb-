@@ -107,18 +107,29 @@
 
 .leaflet-control-zoom {
   border: 1px solid rgba(51, 65, 85, 0.85) !important;
-  border-radius: 0.375rem !important;
+  border-radius: 0.75rem !important;
   overflow: hidden;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5) !important;
 }
 
 .leaflet-control-zoom a {
-  background-color: rgba(17, 24, 34, 0.94) !important;
+  background-color: rgba(15, 23, 35, 0.94) !important;
   color: #e2e8f0 !important;
   border-bottom-color: rgba(51, 65, 85, 0.75) !important;
-  width: 30px !important;
-  height: 30px !important;
-  line-height: 30px !important;
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  font-size: 16px !important;
+  backdrop-filter: blur(8px);
+}
+
+@media (max-width: 767px) {
+  .leaflet-control-zoom a {
+    width: 38px !important;
+    height: 38px !important;
+    line-height: 38px !important;
+    font-size: 18px !important;
+  }
 }
 
 .leaflet-control-zoom a:hover {
@@ -137,4 +148,37 @@
 .leaflet-control-attribution a {
   color: #7dd3fc !important;
 }
+
+/* Mobile Touch Ergonomics & Bottom Sheet Transitions */
+button,
+a,
+select,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes cz-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-up {
+  animation: cz-sheet-up 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 

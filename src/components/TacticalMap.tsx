@@ -13,6 +13,7 @@ import {
   BookOpen,
   Camera,
   Car,
+  Check,
   ClipboardCheck,
   Crosshair,
   Edit3,
@@ -34,6 +35,7 @@ import {
   Phone,
   Plus,
   Radio,
+  RotateCcw,
   Route as RouteIcon,
   Search,
   Send,
@@ -158,6 +160,8 @@ interface TacticalMapProps {
   mapMode: TacticalMapMode;
   layers: MapLayerVisibility;
   onToggleLayer: (layer: keyof MapLayerVisibility) => void;
+  onResetLayers?: () => void;
+  onOpenCreateCommission?: () => void;
   onSelectCommission: (id: string) => void;
   onMapModeChange: (mode: TacticalMapMode) => void;
   onToggleMyLiveGps: () => void;
@@ -665,6 +669,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   mapMode,
   layers,
   onToggleLayer,
+  onResetLayers,
+  onOpenCreateCommission,
   onSelectCommission,
   onMapModeChange,
   onToggleMyLiveGps,
@@ -709,6 +715,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const [deviationBannerCollapsed, setDeviationBannerCollapsed] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
+  const [mobileFabOpen, setMobileFabOpen] = useState(false);
   const [localHeatmapRange, setLocalHeatmapRange] = useState<HeatmapTimeRange>('all');
   const [localOvsMetric, setLocalOvsMetric] = useState<OvsMetricFilterKey>('total');
   const [agencyGroupFilter, setAgencyGroupFilter] = useState<'all' | FriendlyAgencyGroup>('all');
@@ -996,11 +1003,106 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   };
 
   const activeLiveLocations = liveLocations.filter((l) => l.enComision);
+  const activeLayerCount = Object.values(layers).filter(Boolean).length;
+  const isOnlyStateBoundaryActive = activeLayerCount === 1 && layers.boundaries;
+
+  const baseMapCycleOrder: TacticalBaseMapStyle[] = ['hybrid', 'terrain', 'roadmap'];
+  const baseMapLabels: Record<TacticalBaseMapStyle, string> = {
+    hybrid: 'Satélite',
+    terrain: 'Relieve',
+    roadmap: 'Vial',
+  };
+  const handleCycleBaseMap = () => {
+    const idx = baseMapCycleOrder.indexOf(mapTypeId);
+    setMapTypeId(baseMapCycleOrder[(idx + 1) % baseMapCycleOrder.length]);
+  };
+
+  const handleResetToStateBoundary = () => {
+    if (onResetLayers) {
+      onResetLayers();
+      return;
+    }
+    (Object.keys(layers) as (keyof MapLayerVisibility)[]).forEach((k) => {
+      const shouldBeOn = k === 'boundaries';
+      if (layers[k] !== shouldBeOn) onToggleLayer(k);
+    });
+  };
 
   return (
     <div className="relative w-full h-full min-h-0 bg-[#0B1117] overflow-hidden flex flex-col">
-      {/* Map Action & Layer Toolbar (single scrollable strip on phones, full wrap on desktop) */}
-      <div className="shrink-0 bg-[#111822] border-b border-slate-800/90 px-2.5 md:px-3 py-1.5 md:py-2 flex items-center md:flex-wrap justify-between gap-2 overflow-x-auto md:overflow-visible z-10">
+      {/* Compact Mobile Map Action Strip (clean, breathable 1-row bar for phones) */}
+      <div className="md:hidden shrink-0 bg-[#0E1621]/95 backdrop-blur-md border-b border-slate-800/80 px-2.5 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar z-10">
+        <button
+          type="button"
+          onClick={() => setSearchPanelOpen((v) => !v)}
+          className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+            searchPanelOpen || routeSummary
+              ? 'bg-emerald-600 border-emerald-400/70 text-white shadow-sm'
+              : 'bg-[#162130] border-slate-700/80 text-slate-100'
+          }`}
+        >
+          {routeSummary ? (
+            <RouteIcon className="w-3.5 h-3.5" />
+          ) : (
+            <Search className="w-3.5 h-3.5 text-emerald-400" />
+          )}
+          <span>{routeSummary ? routeSummary.distanceText : 'Buscar'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileLayersOpen(true)}
+          className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+            activeLayerCount > 1
+              ? 'bg-indigo-700/85 border-indigo-400/70 text-white'
+              : 'bg-[#162130] border-slate-700/80 text-slate-100'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5 text-indigo-300" />
+          <span>Capas ({activeLayerCount})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCycleBaseMap}
+          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#162130] border border-slate-700/80 text-slate-200 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+          title="Cambiar estilo de mapa base"
+        >
+          <MapPin className="w-3.5 h-3.5 text-sky-400" />
+          <span>{baseMapLabels[mapTypeId]}</span>
+        </button>
+
+        {canOperate ? (
+          <button
+            type="button"
+            onClick={onToggleMyLiveGps}
+            className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+              myLiveGpsActive
+                ? 'bg-cyan-700/90 border-cyan-300 text-white'
+                : 'bg-[#162130] border-slate-700/80 text-cyan-200'
+            }`}
+          >
+            <Navigation className="w-3.5 h-3.5" />
+            <span>{myLiveGpsActive ? 'GPS Vivo' : 'Mi GPS'}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowLegend((v) => !v)}
+            className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+              showLegend
+                ? 'bg-sky-700/90 border-sky-400/70 text-white'
+                : 'bg-[#162130] border-slate-700/80 text-slate-200'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Leyenda</span>
+          </button>
+        )}
+      </div>
+
+      {/* Desktop Map Action & Layer Toolbar (full-featured console on md+) */}
+      <div className="hidden md:flex shrink-0 bg-[#111822] border-b border-slate-800/90 px-3 py-2 flex-wrap items-center justify-between gap-2 z-10">
         <div className="flex items-center gap-1.5 shrink-0 md:shrink md:flex-wrap">
           <button
             type="button"
@@ -1119,28 +1221,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         </div>
 
         {/* Layer Toggles & Map Type */}
-        <div className="flex items-center gap-1.5 shrink-0 md:shrink md:flex-wrap">
-          <button
-            type="button"
-            onClick={() => setMobileLayersOpen((v) => !v)}
-            className={`md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              mobileLayersOpen
-                ? 'bg-emerald-700/90 border-emerald-400/70 text-white'
-                : 'bg-[#192332] border-slate-700/80 text-slate-200'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            Capas ({Object.values(layers).filter(Boolean).length})
-          </button>
-
-          <div
-            className={`${
-              mobileLayersOpen ? 'flex' : 'hidden md:flex'
-            } items-center bg-[#0B1117] border border-slate-800 rounded-md p-0.5 flex-wrap`}
-          >
+        <div className="flex items-center gap-1.5 shrink flex-wrap">
+          <div className="flex items-center bg-[#0B1117] border border-slate-800 rounded-md p-0.5 flex-wrap">
             {(
               [
-                { key: 'boundaries', label: 'Límites Edo/Mun' },
+                { key: 'boundaries', label: 'Delimitación Edo.' },
                 { key: 'ovsChoropleth', label: 'OVS Municipal' },
                 { key: 'commissions', label: 'Comisiones' },
                 { key: 'zoneUnits', label: 'Unidades GNB' },
@@ -1179,6 +1264,17 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   : ''}
               </button>
             ))}
+            {!isOnlyStateBoundaryActive && (
+              <button
+                type="button"
+                onClick={handleResetToStateBoundary}
+                className="ml-0.5 inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded text-slate-300 hover:text-white hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Dejar activa solo la delimitación del Estado Trujillo"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Solo Estado
+              </button>
+            )}
           </div>
 
           <div
@@ -3330,7 +3426,335 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             )}
           </div>
         )}
+
+        {/* Mobile Thumb-Zone Floating Action Button (Quick Field Reporting on Phones) */}
+        {canOperate && (
+          <div className="md:hidden absolute bottom-4 right-3 z-[460] flex flex-col items-end gap-2 pointer-events-auto">
+            {mapMode !== 'inspect' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileFabOpen(false);
+                  onMapModeChange('inspect');
+                }}
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 active:scale-[0.97] text-white text-xs font-bold shadow-xl shadow-black/50 border border-red-400/70 transition-transform cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                <span>Cancelar acción</span>
+              </button>
+            ) : (
+              <>
+                {mobileFabOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-[-1] bg-black/35 backdrop-blur-[1px]"
+                      onClick={() => setMobileFabOpen(false)}
+                    />
+                    <div className="flex flex-col items-end gap-2 animate-sheet-up">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileFabOpen(false);
+                          onMapModeChange('mark_incident');
+                        }}
+                        className="min-h-[44px] inline-flex items-center gap-2.5 pl-3.5 pr-4 py-2 rounded-2xl bg-[#101824]/95 border border-amber-500/60 text-amber-100 text-xs font-semibold shadow-xl active:scale-[0.97] transition-transform cursor-pointer"
+                      >
+                        <Crosshair className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>Reportar Novedad</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileFabOpen(false);
+                          onMapModeChange('mark_patrol');
+                        }}
+                        className="min-h-[44px] inline-flex items-center gap-2.5 pl-3.5 pr-4 py-2 rounded-2xl bg-[#101824]/95 border border-teal-500/60 text-teal-100 text-xs font-semibold shadow-xl active:scale-[0.97] transition-transform cursor-pointer"
+                      >
+                        <ClipboardCheck className="w-4 h-4 text-teal-400 shrink-0" />
+                        <span>Punto Patrullado</span>
+                      </button>
+
+                      {onOpenCreateCommission && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileFabOpen(false);
+                            onOpenCreateCommission();
+                          }}
+                          className="min-h-[44px] inline-flex items-center gap-2.5 pl-3.5 pr-4 py-2 rounded-2xl bg-[#101824]/95 border border-emerald-500/60 text-emerald-100 text-xs font-semibold shadow-xl active:scale-[0.97] transition-transform cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>Nueva Comisión</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileFabOpen(false);
+                          onMapModeChange('create_unit');
+                        }}
+                        className="min-h-[44px] inline-flex items-center gap-2.5 pl-3.5 pr-4 py-2 rounded-2xl bg-[#101824]/95 border border-indigo-500/60 text-indigo-100 text-xs font-semibold shadow-xl active:scale-[0.97] transition-transform cursor-pointer"
+                      >
+                        <Landmark className="w-4 h-4 text-indigo-400 shrink-0" />
+                        <span>Cía / Puesto GNB</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setMobileFabOpen((v) => !v)}
+                  aria-label={mobileFabOpen ? 'Cerrar acciones rápidas' : 'Registrar en mapa'}
+                  aria-expanded={mobileFabOpen}
+                  className={`w-13 h-13 rounded-2xl flex items-center justify-center shadow-xl shadow-black/60 border transition-all active:scale-[0.95] cursor-pointer ${
+                    mobileFabOpen
+                      ? 'bg-slate-800 border-slate-600 text-white rotate-45'
+                      : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400/70 text-white'
+                  }`}
+                >
+                  <Plus className="w-6 h-6" />
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Mobile Layers & Map Tools Bottom Sheet */}
+      {mobileLayersOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end justify-center"
+          onClick={() => setMobileLayersOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-[#101824] border-t border-slate-700/80 rounded-t-3xl shadow-2xl max-h-[84dvh] flex flex-col animate-sheet-up pb-[env(safe-area-inset-bottom)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Grab Handle */}
+            <div className="pt-3 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1.5 rounded-full bg-slate-600/80" />
+            </div>
+
+            {/* Sheet Header */}
+            <div className="px-5 py-2.5 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <h3 className="font-display text-xl font-bold text-white leading-tight">
+                  Capas del Mapa
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  {activeLayerCount} {activeLayerCount === 1 ? 'capa activa' : 'capas activas'} · Toca para activar o desactivar
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {!isOnlyStateBoundaryActive && (
+                  <button
+                    type="button"
+                    onClick={handleResetToStateBoundary}
+                    className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-indigo-950/80 border border-indigo-500/60 text-indigo-200 active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Solo Estado
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMobileLayersOpen(false)}
+                  aria-label="Cerrar capas"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Sheet Scrollable Content */}
+            <div className="p-4 space-y-4 overflow-y-auto flex-1">
+              {/* Base Map Visual Selector */}
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-slate-300">Mapa Base</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'hybrid', label: 'Satélite' },
+                      { id: 'terrain', label: 'Relieve' },
+                      { id: 'roadmap', label: 'Vial' },
+                    ] as const
+                  ).map((mt) => {
+                    const active = mapTypeId === mt.id;
+                    return (
+                      <button
+                        key={mt.id}
+                        type="button"
+                        onClick={() => setMapTypeId(mt.id)}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer ${
+                          active
+                            ? 'bg-emerald-600/20 border-emerald-400 text-emerald-100'
+                            : 'bg-[#0B1117] border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {mt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Grouped Layer Cards */}
+              {(
+                [
+                  {
+                    group: 'Territorio y Estadística',
+                    items: [
+                      { key: 'boundaries', label: 'Delimitación Estado', accent: 'bg-indigo-400' },
+                      { key: 'ovsChoropleth', label: 'OVS Municipal', accent: 'bg-rose-400' },
+                      { key: 'heatmap', label: 'Mapa de Calor', accent: 'bg-orange-400' },
+                      { key: 'crimeZones', label: 'Zonas Criminalidad', accent: 'bg-amber-400' },
+                    ],
+                  },
+                  {
+                    group: 'Despliegue y Operaciones',
+                    items: [
+                      { key: 'commissions', label: 'Comisiones', accent: 'bg-emerald-400' },
+                      { key: 'zoneUnits', label: 'Unidades GNB', accent: 'bg-emerald-300' },
+                      { key: 'cuadrantesPaz', label: 'Cuadrantes de Paz', accent: 'bg-teal-400' },
+                      { key: 'patrolPoints', label: 'Puntos Patrullados', accent: 'bg-cyan-400' },
+                      { key: 'liveUsers', label: 'GPS en Vivo', accent: 'bg-sky-400' },
+                      { key: 'sectorGeofence', label: 'Geocerca Sector', accent: 'bg-orange-300' },
+                    ],
+                  },
+                  {
+                    group: 'Novedades y Aliados',
+                    items: [
+                      { key: 'incidents', label: 'Novedades', accent: 'bg-red-400' },
+                      { key: 'gangZones', label: 'Zonas Bandas', accent: 'bg-red-500' },
+                      { key: 'friendlyForces', label: 'Organismos Aliados', accent: 'bg-sky-300' },
+                    ],
+                  },
+                ] as const
+              ).map((section) => (
+                <div key={section.group} className="space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-300">{section.group}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {section.items.map((item) => {
+                      const active = layers[item.key];
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => onToggleLayer(item.key)}
+                          className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-all active:scale-[0.98] cursor-pointer ${
+                            active
+                              ? 'bg-[#19283B] border-emerald-500/70 text-white shadow-sm'
+                              : 'bg-[#0B1117] border-slate-800/90 text-slate-400'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${item.accent}`} />
+                            <span className="text-xs font-medium truncate">{item.label}</span>
+                          </span>
+                          <span
+                            className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+                              active
+                                ? 'bg-emerald-600 border-emerald-400 text-white'
+                                : 'border-slate-700 bg-[#111822]'
+                            }`}
+                          >
+                            {active && <Check className="w-3.5 h-3.5" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              {/* Quick Map Utilities */}
+              <div className="space-y-2 pt-2 border-t border-slate-800/90">
+                <p className="text-xs font-semibold text-slate-300">Herramientas Rápidas</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFitAllSeq((s) => s + 1);
+                      setMobileLayersOpen(false);
+                    }}
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0B1117] border border-slate-800 text-xs font-semibold text-slate-200 active:scale-[0.97] transition-transform cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Ver Comisiones</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLegend((v) => !v);
+                      setMobileLayersOpen(false);
+                    }}
+                    className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold active:scale-[0.97] transition-transform cursor-pointer ${
+                      showLegend
+                        ? 'bg-sky-700/30 border-sky-400 text-sky-100'
+                        : 'bg-[#0B1117] border-slate-800 text-slate-200'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-sky-400" />
+                    <span>{showLegend ? 'Ocultar Leyenda' : 'Ver Leyenda'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    aria-label="Ir a sector de Trujillo"
+                    defaultValue=""
+                    onChange={(e) => {
+                      const idx = Number(e.target.value);
+                      if (!Number.isNaN(idx) && TRUJILLO_SECTORS[idx]) {
+                        handleJumpSector(TRUJILLO_SECTORS[idx].lat, TRUJILLO_SECTORS[idx].lng);
+                        setMobileLayersOpen(false);
+                      }
+                      e.target.value = '';
+                    }}
+                    className="min-h-[44px] bg-[#0B1117] text-slate-200 text-xs font-medium border border-slate-800 rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  >
+                    <option value="" disabled>
+                      Ir a sector de Trujillo...
+                    </option>
+                    {TRUJILLO_SECTORS.map((sec, idx) => (
+                      <option key={sec.label} value={idx}>
+                        {sec.modalidad === 'lacustre' ? '[Lacustre] ' : ''}
+                        {sec.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="min-h-[44px] flex items-center justify-between bg-[#0B1117] border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                    <span className="text-slate-400">Radio Geocerca:</span>
+                    {canConfigureStructure ? (
+                      <select
+                        aria-label="Radio permitido del sector asignado"
+                        value={patrolRadiusKm}
+                        onChange={(e) => onChangePatrolRadiusKm(Number(e.target.value))}
+                        className="bg-transparent text-orange-300 font-mono-tabular font-semibold focus:outline-none cursor-pointer"
+                      >
+                        {[2, 5, 10, 15, 20].map((km) => (
+                          <option key={km} value={km} className="bg-[#0B1117] text-white">
+                            {km} km
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-orange-300 font-mono-tabular font-semibold">
+                        {patrolRadiusKm} km
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Fullscreen Geotagged Photo Lightbox */}
       {lightboxPhoto && (

@@ -144,6 +144,7 @@ import {
 import {
   getIncidentTimestampMs,
   type HeatmapTimeRange,
+  type IncidentWaveBurst,
 } from './components/IncidentHeatmapOverlay';
 import { CommissionDetailDrawer } from './components/CommissionDetailDrawer';
 import {
@@ -478,6 +479,7 @@ export default function App() {
     }
   }, [user?.uid, DEFAULT_MAP_LAYERS]);
   const [mainHeatmapRange, setMainHeatmapRange] = useState<HeatmapTimeRange>('24h');
+  const [recentHeatmapBurst, setRecentHeatmapBurst] = useState<IncidentWaveBurst | null>(null);
   const [crimeSectionRequest, setCrimeSectionRequest] = useState<{
     section: CrimeViewSection;
     seq: number;
@@ -2857,6 +2859,20 @@ export default function App() {
         severidad: isHighImpact ? 'sensible' : 'normal',
       });
       setMapMode('inspect');
+      setLayers((prev) => ({ ...prev, incidents: true, heatmap: true }));
+      setActiveTab('mapa');
+      setMobileMapPane('mapa');
+      setRecentHeatmapBurst({
+        id,
+        lat: payload.lat,
+        lng: payload.lng,
+        startedAt: Date.now(),
+        incident: {
+          ...payload,
+          id,
+          ownerId: user.uid,
+        },
+      });
       setFocusTarget({ lat: payload.lat, lng: payload.lng, zoom: 13, seq: Date.now() });
       showNotice(`Novedad "${payload.titulo}" registrada y georreferenciada.`);
       if (isPublicOrderIncidentType(payload.tipo)) {
@@ -5114,6 +5130,7 @@ export default function App() {
                 }}
                 heatmapTimeRange={mainHeatmapRange}
                 onChangeHeatmapTimeRange={setMainHeatmapRange}
+                recentHeatmapBurst={recentHeatmapBurst}
                 activeOvsReport={activeOvsReport}
                 ovsMetric={ovsChoroplethMetric}
                 onChangeOvsMetric={setOvsChoroplethMetric}

@@ -98,6 +98,7 @@ import {
   HEATMAP_TIME_RANGE_LABELS,
   filterIncidentsForHeatmap,
   type HeatmapTimeRange,
+  type IncidentWaveBurst,
 } from './IncidentHeatmapOverlay';
 import {
   CUADRANTE_TYPE_LABELS,
@@ -197,6 +198,7 @@ interface TacticalMapProps {
   heatmapCategoryFilter?: 'all' | IncidentCategoryGroup;
   heatmapTimelineCutoffMs?: number | null;
   heatmapRadiusScale?: number;
+  recentHeatmapBurst?: IncidentWaveBurst | null;
   hideHeatmapRangePills?: boolean;
   activeOvsReport?: OvsWeeklyReport | null;
   ovsMetric?: OvsMetricFilterKey;
@@ -710,6 +712,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   heatmapCategoryFilter = 'all',
   heatmapTimelineCutoffMs = null,
   heatmapRadiusScale = 1,
+  recentHeatmapBurst = null,
   hideHeatmapRangePills = false,
   activeOvsReport = null,
   ovsMetric = 'total',
@@ -1609,6 +1612,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               incidents={heatmapIncidents}
               visible={layers.heatmap}
               radiusScale={heatmapRadiusScale}
+              recentBurst={recentHeatmapBurst}
             />
 
             <TacticalCirclesOverlay
@@ -3435,7 +3439,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             <div className="flex items-center justify-between gap-3">
               <span className="inline-flex items-center gap-1.5 font-semibold text-orange-300">
                 <Flame className="w-3.5 h-3.5 text-orange-400" />
-                Densidad de Incidentes ({heatmapIncidents.length})
+                Mapa de Calor · Ondas ({heatmapIncidents.length})
               </span>
               <span className="text-[10px] text-slate-400 font-mono-tabular">
                 {HEATMAP_TIME_RANGE_LABELS[activeHeatmapRange]}

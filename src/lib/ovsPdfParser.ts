@@ -1,5 +1,3 @@
-import * as pdfjs from 'pdfjs-dist';
-import pdfWorkerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw';
 import {
   OVS_CRIME_LABELS,
   OVS_CRIME_ORDER,
@@ -17,17 +15,48 @@ import {
   type OvsWeeklyReportPayload,
 } from '../types/operations';
 
-let cachedPdfWorkerBlobUrl: string | null = null;
+interface PdfJsRuntime {
+  GlobalWorkerOptions: { workerSrc: string };
+  getDocument: (src: { data: Uint8Array }) => {
+    promise: Promise<{
+      numPages: number;
+      getPage: (pageNumber: number) => Promise<{
+        getTextContent: () => Promise<{
+          items: Array<{ str?: string; transform?: number[]; width?: number }>;
+        }>;
+      }>;
+    }>;
+    destroy: () => Promise<void>;
+  };
+}
 
-function ensurePdfWorkerSrc(): string {
-  if (!cachedPdfWorkerBlobUrl) {
-    const blob = new Blob([pdfWorkerSource], { type: 'text/javascript' });
-    cachedPdfWorkerBlobUrl = URL.createObjectURL(blob);
+let cachedPdfJsRuntime: PdfJsRuntime | null = null;
+
+async function loadPdfJsRuntime(): Promise<PdfJsRuntime> {
+  if (cachedPdfJsRuntime) return cachedPdfJsRuntime;
+  const baseOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : '';
+  const libUrl = `${baseOrigin}/vendor/pdf.min.js`;
+  const workerUrl = `${baseOrigin}/vendor/pdf.worker.min.js`;
+
+  let mod: unknown;
+  try {
+    mod = await import(/* @vite-ignore */ libUrl);
+  } catch {
+    mod = await import(/* @vite-ignore */ `${libUrl}?r=${Date.now()}`);
   }
-  if (pdfjs.GlobalWorkerOptions.workerSrc !== cachedPdfWorkerBlobUrl) {
-    pdfjs.GlobalWorkerOptions.workerSrc = cachedPdfWorkerBlobUrl;
+
+  const runtime = mod as PdfJsRuntime;
+  if (!runtime || typeof runtime.getDocument !== 'function') {
+    throw new Error('No se pudo inicializar el motor local de lectura PDF.');
   }
-  return cachedPdfWorkerBlobUrl;
+  if (runtime.GlobalWorkerOptions) {
+    runtime.GlobalWorkerOptions.workerSrc = workerUrl;
+  }
+  cachedPdfJsRuntime = runtime;
+  return runtime;
 }
 
 export interface PdfTextToken {
@@ -1082,12 +1111,12 @@ export function parseOvsExtractedPages(
 }
 
 /**
- * 100% client-side PDF parser using statically bundled pdfjs-dist + in-memory Blob worker
- * (no server upload, no dynamic chunk fetches, no AI API calls).
+ * 100% client-side PDF parser using stable unhashed legacy pdf.js assets (/vendor/pdf.min.js)
+ * (no server upload, no rotating dynamic chunk hashes, no AI API calls).
  */
 export async function parseOvsPdfFile(file: File): Promise<OvsParseResult> {
   const buffer = await file.arrayBuffer();
-  ensurePdfWorkerSrc();
+  const pdfjs = await loadPdfJsRuntime();
 
   const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer) });
   const pdf = await loadingTask.promise;

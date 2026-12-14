@@ -31,6 +31,8 @@ export default defineConfig(({mode}) => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'assets/escudo-czgnb23.png',
+          'vendor/pdf.min.js',
+          'vendor/pdf.worker.min.js',
         ],
         manifest: {
           id: '/',

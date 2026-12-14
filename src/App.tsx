@@ -307,8 +307,9 @@ export default function App() {
   const [verificationLogs, setVerificationLogs] = useState<VerificationLog[]>([]);
   const [shiftHandovers, setShiftHandovers] = useState<ShiftHandover[]>([]);
   const [ovsReports, setOvsReports] = useState<OvsWeeklyReport[]>([]);
-  const [selectedOvsYear, setSelectedOvsYear] = useState<number>(2026);
-  const [selectedOvsReportId, setSelectedOvsReportId] = useState<string>('2026_SEM_47');
+  const [selectedOvsYear, setSelectedOvsYear] = useState<number>(() => new Date().getFullYear());
+  const [selectedOvsReportId, setSelectedOvsReportId] = useState<string>('');
+  const userPickedOvsRef = useRef<boolean>(false);
   const [ovsUploadModalOpen, setOvsUploadModalOpen] = useState(false);
   const [ovsChoroplethMetric, setOvsChoroplethMetric] = useState<OvsMetricFilterKey>('total');
   const [officers, setOfficers] = useState<OfficerProfile[]>([]);
@@ -3690,9 +3691,11 @@ export default function App() {
     }
   };
 
-  // Effective OVS Weekly Reports (falls back to official 2026 seed until Firestore has records)
+  // Effective OVS Weekly Reports (sorted newest year & week first; falls back to official 2026 seed until Firestore has records)
   const effectiveOvsReports = useMemo<OvsWeeklyReport[]>(() => {
-    if (ovsReports.length > 0) return ovsReports;
+    if (ovsReports.length > 0) {
+      return [...ovsReports].sort((a, b) => b.year - a.year || b.weekNumber - a.weekNumber);
+    }
     return INITIAL_OVS_REPORTS.map((r) => ({
       ...r,
       ownerId: 'seed_ovs',
@@ -3700,9 +3703,21 @@ export default function App() {
     })).sort((a, b) => b.year - a.year || b.weekNumber - a.weekNumber);
   }, [ovsReports]);
 
-  // Keep selectedOvsYear and selectedOvsReportId consistent and strictly partitioned by year
+  // Always show the latest loaded OVS week by default; preserve manual selection once user explicitly changes year/week
   useEffect(() => {
     if (effectiveOvsReports.length === 0) return;
+    const latest = effectiveOvsReports[0];
+
+    if (!userPickedOvsRef.current) {
+      if (selectedOvsYear !== latest.year) {
+        setSelectedOvsYear(latest.year);
+      }
+      if (selectedOvsReportId !== latest.id) {
+        setSelectedOvsReportId(latest.id);
+      }
+      return;
+    }
+
     const years = Array.from(new Set(effectiveOvsReports.map((r) => r.year))).sort((a, b) => b - a);
     const validYear = years.includes(selectedOvsYear) ? selectedOvsYear : years[0];
     if (validYear !== selectedOvsYear) {
@@ -3726,6 +3741,7 @@ export default function App() {
 
   const handleSelectOvsYear = useCallback(
     (year: number) => {
+      userPickedOvsRef.current = true;
       setSelectedOvsYear(year);
       const forYear = effectiveOvsReports
         .filter((r) => r.year === year)
@@ -3736,6 +3752,11 @@ export default function App() {
     },
     [effectiveOvsReports]
   );
+
+  const handleSelectOvsReportId = useCallback((reportId: string) => {
+    userPickedOvsRef.current = true;
+    setSelectedOvsReportId(reportId);
+  }, []);
 
   const handleSaveOvsReport = async (payload: OvsWeeklyReportPayload) => {
     if (!user || !canEditCatalogs) return;
@@ -3791,6 +3812,7 @@ export default function App() {
         severidad: 'sensible',
       });
 
+      userPickedOvsRef.current = true;
       setSelectedOvsYear(fields.year);
       setSelectedOvsReportId(id);
       showNotice(
@@ -5223,7 +5245,7 @@ export default function App() {
                 selectedOvsYear={selectedOvsYear}
                 selectedOvsReportId={selectedOvsReportId}
                 onSelectOvsYear={handleSelectOvsYear}
-                onSelectOvsReportId={setSelectedOvsReportId}
+                onSelectOvsReportId={handleSelectOvsReportId}
                 canUploadOvs={canEditCatalogs}
                 onOpenOvsUploadModal={() => setOvsUploadModalOpen(true)}
                 onDeleteOvsReport={isCommandAdmin ? handleDeleteOvsReport : undefined}
@@ -5414,7 +5436,7 @@ export default function App() {
                 selectedOvsYear={selectedOvsYear}
                 selectedOvsReportId={selectedOvsReportId}
                 onSelectOvsYear={handleSelectOvsYear}
-                onSelectOvsReportId={setSelectedOvsReportId}
+                onSelectOvsReportId={handleSelectOvsReportId}
                 canUploadOvs={canEditCatalogs}
                 canDeleteOvs={isCommandAdmin}
                 onOpenOvsUploadModal={() => setOvsUploadModalOpen(true)}

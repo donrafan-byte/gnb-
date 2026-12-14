@@ -2,8 +2,11 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {fileURLToPath} from 'url';
 import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
@@ -24,16 +27,8 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'assets/escudo-czgnb23.png',
-          'vendor/pdf.min.js',
-          'vendor/pdf.worker.min.js',
-        ],
+        // Avoid duplicating files already matched by workbox.globPatterns
+        includeAssets: [],
         manifest: {
           id: '/',
           name: 'CZGNB-23 Trujillo — Comando de Zona Nro. 23 GNB',
@@ -86,7 +81,15 @@ export default defineConfig(({mode}) => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-          globPatterns: ['**/*.{js,mjs,css,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          globIgnores: [
+            '**/node_modules/**/*',
+            'sw.js',
+            'workbox-*.js',
+            'assets/aistudio/**',
+            'vendor/**',
+          ],
+          dontCacheBustURLsMatching: /^assets\/.*-[a-zA-Z0-9_-]{8}\.\w+$/,
           navigateFallback: null,
           runtimeCaching: [
             {
@@ -98,6 +101,21 @@ export default defineConfig(({mode}) => {
                 expiration: {
                   maxEntries: 5,
                   maxAgeSeconds: 60 * 60 * 24,
+                },
+              },
+            },
+            {
+              urlPattern: ({ url }) => url.pathname.startsWith('/vendor/'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'pdf-engine-cache',
+                networkTimeoutSeconds: 5,
+                expiration: {
+                  maxEntries: 6,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
                 },
               },
             },
@@ -145,8 +163,8 @@ export default defineConfig(({mode}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -159,7 +177,7 @@ export default defineConfig(({mode}) => {
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(rootDir, '.'),
       },
     },
     server: {

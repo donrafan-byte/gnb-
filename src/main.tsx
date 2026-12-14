@@ -24,7 +24,11 @@ try {
       let swReloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (swReloaded) return;
+        const cooldownKey = 'cz23_sw_reload_ts';
+        const lastReload = Number(window.sessionStorage.getItem(cooldownKey) || '0');
+        if (Date.now() - lastReload < 10_000) return;
         swReloaded = true;
+        window.sessionStorage.setItem(cooldownKey, String(Date.now()));
         window.location.reload();
       });
 

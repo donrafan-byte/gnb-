@@ -56,6 +56,17 @@ try {
   console.warn('Service Worker unavailable in this browser context:', err);
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    const key = 'cz23_vite_preload_reloaded';
+    if (!window.sessionStorage.getItem(key)) {
+      event.preventDefault();
+      window.sessionStorage.setItem(key, '1');
+      window.location.reload();
+    }
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />

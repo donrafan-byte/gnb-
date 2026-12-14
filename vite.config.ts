@@ -83,8 +83,8 @@ export default defineConfig(({mode}) => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+          globPatterns: ['**/*.{js,mjs,css,ico,png,svg,woff,woff2}'],
           navigateFallback: null,
           runtimeCaching: [
             {

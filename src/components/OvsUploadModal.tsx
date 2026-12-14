@@ -107,10 +107,17 @@ export const OvsUploadModal: React.FC<OvsUploadModalProps> = ({
       setEditAccRange(result.report.accumulatedRange);
     } catch (err) {
       console.error('Error al procesar PDF OVS:', err);
+      const rawMsg = err instanceof Error ? err.message : '';
+      const isStaleChunkError =
+        /failed to fetch dynamically imported module|importing a module script failed|chunkloaderror/i.test(
+          rawMsg
+        );
       setError(
-        err instanceof Error
-          ? `No se pudo leer el archivo PDF: ${err.message}`
-          : 'No se pudo leer el archivo PDF del OVS. Verifique que no esté protegido con contraseña ni sea únicamente una imagen escaneada.'
+        isStaleChunkError
+          ? 'La aplicación tiene una actualización pendiente en caché. Toque "Actualizar aplicación" y vuelva a cargar el PDF.'
+          : rawMsg
+            ? `No se pudo leer el archivo PDF: ${rawMsg}`
+            : 'No se pudo leer el archivo PDF del OVS. Verifique que no esté protegido con contraseña ni sea únicamente una imagen escaneada.'
       );
     } finally {
       setParsing(false);
@@ -262,9 +269,22 @@ export const OvsUploadModal: React.FC<OvsUploadModalProps> = ({
           </div>
 
           {error && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{error}</span>
+            <div className="flex flex-col gap-2 rounded-lg border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{error}</span>
+              </div>
+              {error.includes('actualización pendiente') && (
+                <div className="pl-6">
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-500 cursor-pointer"
+                  >
+                    Actualizar aplicación
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

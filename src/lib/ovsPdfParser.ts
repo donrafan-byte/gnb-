@@ -1,3 +1,5 @@
+import * as pdfjs from 'pdfjs-dist';
+import pdfWorkerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw';
 import {
   OVS_CRIME_LABELS,
   OVS_CRIME_ORDER,
@@ -14,6 +16,19 @@ import {
   type OvsWeeklyComparisonRow,
   type OvsWeeklyReportPayload,
 } from '../types/operations';
+
+let cachedPdfWorkerBlobUrl: string | null = null;
+
+function ensurePdfWorkerSrc(): string {
+  if (!cachedPdfWorkerBlobUrl) {
+    const blob = new Blob([pdfWorkerSource], { type: 'text/javascript' });
+    cachedPdfWorkerBlobUrl = URL.createObjectURL(blob);
+  }
+  if (pdfjs.GlobalWorkerOptions.workerSrc !== cachedPdfWorkerBlobUrl) {
+    pdfjs.GlobalWorkerOptions.workerSrc = cachedPdfWorkerBlobUrl;
+  }
+  return cachedPdfWorkerBlobUrl;
+}
 
 export interface PdfTextToken {
   str: string;
@@ -1067,13 +1082,12 @@ export function parseOvsExtractedPages(
 }
 
 /**
- * 100% client-side PDF parser using pdfjs-dist (no server upload, no AI API calls).
+ * 100% client-side PDF parser using statically bundled pdfjs-dist + in-memory Blob worker
+ * (no server upload, no dynamic chunk fetches, no AI API calls).
  */
 export async function parseOvsPdfFile(file: File): Promise<OvsParseResult> {
   const buffer = await file.arrayBuffer();
-  const pdfjs = await import('pdfjs-dist');
-  const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-  pdfjs.GlobalWorkerOptions.workerSrc = workerModule.default;
+  ensurePdfWorkerSrc();
 
   const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer) });
   const pdf = await loadingTask.promise;
